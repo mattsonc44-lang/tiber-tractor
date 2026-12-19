@@ -293,3 +293,6 @@ mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; 
 @media (max-width: 640px) { .user-chip { gap: 6px; } .user-chip .sync-badge { font-size: 11px; padding: 3px 8px; } }
 
 .kb-parts { display: grid; gap: 8px; padding: 12px; border: 1px dashed var(--line); border-radius: 8px; background: #f8fafc; }
+
+/* Price Book tab: the price book page fills the space under the header. */
+.pricebook-frame { width: 100%; border: 0; background: #fff; }

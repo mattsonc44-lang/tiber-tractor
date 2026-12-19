@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, isConfigured } from './supabase.js'
 import * as store from './store.js'
 import WorkOrderForm from './WorkOrderForm.jsx'
@@ -90,6 +90,18 @@ const LAST_USER = 'tiber_last_user'
 export default function App() {
   const [session, setSession] = useState(undefined)
   const [tab, setTab] = useState('new')
+  // The price book is its own page, shown inside this tab. It loads the first
+  // time the tab is opened and then stays loaded, so nothing typed is lost.
+  const [priceBookOpened, setPriceBookOpened] = useState(false)
+  const [headerH, setHeaderH] = useState(0)
+  const headerObs = useRef(null)
+  const headerRef = useCallback((el) => {
+    headerObs.current?.disconnect()
+    headerObs.current = null
+    if (!el) return
+    headerObs.current = new ResizeObserver(() => setHeaderH(el.offsetHeight))
+    headerObs.current.observe(el)
+  }, [])
   // Which work order is open in the editor (null = new) and a key to reset it.
   const [editing, setEditing] = useState({ id: null, key: 0 })
 
@@ -135,7 +147,7 @@ export default function App() {
 
   return (
     <>
-      <header className="topbar no-print">
+      <header className="topbar no-print" ref={headerRef}>
         <div className="topbar-inner">
           <div className="brand-row">
             <div className="brand">
@@ -157,11 +169,19 @@ export default function App() {
             </button>
             <button className={`tab ${tab === 'search' ? 'active' : ''}`} onClick={() => setTab('search')}>Search Records</button>
             <button className={`tab ${tab === 'customers' ? 'active' : ''}`} onClick={() => setTab('customers')}>Customers</button>
-            <a className="tab" href="/tiber-pricebook.html" target="_blank" rel="noopener">Price Book</a>
+            <button className={`tab ${tab === 'prices' ? 'active' : ''}`} onClick={() => { setPriceBookOpened(true); setTab('prices') }}>Price Book</button>
           </nav>
         </div>
       </header>
-      <main>
+      {priceBookOpened && (
+        <iframe
+          className="pricebook-frame screen-only"
+          src="/tiber-pricebook.html"
+          title="Price Book"
+          style={{ display: tab === 'prices' ? 'block' : 'none', height: `calc(100dvh - ${headerH}px)` }}
+        />
+      )}
+      <main style={{ display: tab === 'prices' ? 'none' : undefined }}>
         <Notices />
         {/* The editor stays mounted while other tabs are open, so switching
             tabs never loses what was typed. */}
