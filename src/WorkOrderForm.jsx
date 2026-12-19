@@ -1,0 +1,472 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { supabase, must } from './supabase.js'
+import { useDictation, speechSupported } from './speech.js'
+import { parsePartSpeech } from './partParser.js'
+import { money, num, todayISO, customerLabel } from './util.js'
+import CustomerPicker from './CustomerPicker.jsx'
+import CustomerModal from './CustomerModal.jsx'
+import MicButton from './MicButton.jsx'
+import PrintSheet from './PrintSheet.jsx'
+import { PlusIcon, PrintIcon, TrashIcon, XIcon } from './icons.jsx'
+
+let keySeq = 0
+const newPart = (p = {}) => ({ _k: ++keySeq, qty: '', part_no: '', description: '', price: '', ...p })
+const newOutside = (o = {}) => ({ _k: ++keySeq, description: '', amount: '', ...o })
+const partIsEmpty = (p) => !String(p.qty).trim() && !p.part_no.trim() && !p.description.trim() && !String(p.price).trim()
+
+const blank = () => ({
+  id: null, wo_number: null, customer_id: null,
+  customer_name: '', address: '', phone: '',
+  type_of_machine: '', hours_or_mileage: '', received_date: todayISO(),
+  make: '', model: '', year: '', serial_no: '', motor_no: '',
+  work_done: '',
+  parts: [newPart(), newPart(), newPart()],
+  outside_work: [newOutside()],
+  diagnostic_tool_fee: '', total_service: '',
+  status: 'open',
+})
+
+const MACHINE_FIELDS = ['type_of_machine', 'make', 'model', 'year', 'serial_no', 'motor_no']
+
+// What gets saved, so "unsaved changes" ignores empty rows and key numbers.
+const snapshot = (w) => JSON.stringify({
+  ...w,
+  parts: w.parts.filter((p) => !partIsEmpty(p)).map(({ _k, ...p }) => p),
+  outside_work: w.outside_work.filter((o) => o.description.trim() || String(o.amount).trim()).map(({ _k, ...o }) => o),
+})
+
+export default function WorkOrderForm({ id, active, onNew, onSaved }) {
+  const [wo, setWo] = useState(blank)
+  const [customer, setCustomer] = useState(null)
+  const [machines, setMachines] = useState([])
+  const [loading, setLoading] = useState(!!id)
+  const [saving, setSaving] = useState(false)
+  const [msg, setMsg] = useState(null)
+  const [editCustomer, setEditCustomer] = useState(false)
+  const [flashKey, setFlashKey] = useState(null)
+  const [heardPart, setHeardPart] = useState('')
+  const savedSnap = useRef(snapshot(blank()))
+
+  const set = (k) => (e) => setWo((w) => ({ ...w, [k]: e.target.value }))
+
+  // ── Load an existing work order ─────────────────────────
+  useEffect(() => {
+    if (!id) return
+    let gone = false
+    ;(async () => {
+      try {
+        const row = must(await supabase.from('work_orders').select('*').eq('id', id).single())
+        const w = {
+          ...blank(),
+          ...Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v ?? ''])),
+          id: row.id, customer_id: row.customer_id,
+          parts: [...(row.parts || []).map((p) => newPart(p)), newPart()],
+          outside_work: (row.outside_work || []).length ? row.outside_work.map((o) => newOutside(o)) : [newOutside()],
+          diagnostic_tool_fee: row.diagnostic_tool_fee ? String(row.diagnostic_tool_fee) : '',
+          total_service: row.total_service ? String(row.total_service) : '',
+        }
+        if (gone) return
+        setWo(w)
+        savedSnap.current = snapshot(w)
+        if (row.customer_id) {
+          const { data } = await supabase.from('customers').select('*').eq('id', row.customer_id).maybeSingle()
+          if (!gone) setCustomer(data || null)
+        }
+      } catch (e) { if (!gone) setMsg({ type: 'error', text: 'Could not open that work order: ' + e.message }) }
+      if (!gone) setLoading(false)
+    })()
+    return () => { gone = true }
+  }, [id])
+
+  // ── This customer's machines from earlier work orders ───
+  useEffect(() => {
+    if (!wo.customer_id) { setMachines([]); return }
+    let gone = false
+    supabase.from('work_orders')
+      .select('type_of_machine,make,model,year,serial_no,motor_no,received_date')
+      .eq('customer_id', wo.customer_id)
+      .order('received_date', { ascending: false })
+      .limit(60)
+      .then(({ data }) => {
+        if (gone || !data) return
+        const seen = new Set()
+        const list = []
+        for (const m of data) {
+          if (!m.make && !m.model && !m.serial_no && !m.type_of_machine) continue
+          const k = (m.serial_no || '').trim().toLowerCase() || [m.make, m.model, m.year].join('|').toLowerCase()
+          if (seen.has(k)) continue
+          seen.add(k); list.push(m)
+        }
+        setMachines(list)
+      })
+    return () => { gone = true }
+  }, [wo.customer_id])
+
+  const dirty = snapshot(wo) !== savedSnap.current
+
+  // Warn before closing the tab with unsaved work.
+  useEffect(() => {
+    if (!dirty) return
+    const h = (e) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', h)
+    return () => window.removeEventListener('beforeunload', h)
+  }, [dirty])
+
+  // ── Customer ────────────────────────────────────────────
+  const pickCustomer = (c) => {
+    setCustomer(c)
+    setWo((w) => ({
+      ...w,
+      customer_id: c.id,
+      customer_name: customerLabel(c),
+      address: c.address || '',
+      phone: c.phone || '',
+    }))
+  }
+  const clearCustomer = () => {
+    setCustomer(null)
+    setWo((w) => ({ ...w, customer_id: null, customer_name: '', address: '', phone: '' }))
+  }
+  const fillMachine = (m) => setWo((w) => ({ ...w, ...Object.fromEntries(MACHINE_FIELDS.map((k) => [k, m[k] || ''])) }))
+
+  // ── Parts ───────────────────────────────────────────────
+  const setPart = (k, field) => (e) =>
+    setWo((w) => ({ ...w, parts: w.parts.map((p) => (p._k === k ? { ...p, [field]: e.target.value } : p)) }))
+  const removePart = (k) =>
+    setWo((w) => {
+      const parts = w.parts.filter((p) => p._k !== k)
+      return { ...w, parts: parts.length ? parts : [newPart()] }
+    })
+  const addPart = (p) => {
+    const row = newPart(p)
+    setWo((w) => {
+      // Fill the first empty line if there is one, otherwise add a line.
+      const i = w.parts.findIndex(partIsEmpty)
+      const parts = [...w.parts]
+      if (i >= 0) parts[i] = { ...row, _k: parts[i]._k } ; else parts.push(row)
+      if (!parts.some(partIsEmpty)) parts.push(newPart())
+      setFlashKey(i >= 0 ? w.parts[i]._k : row._k)
+      return { ...w, parts }
+    })
+  }
+
+  const partDict = useDictation((text) => {
+    setHeardPart(text)
+    const p = parsePartSpeech(text)
+    if (p) addPart({ ...p, qty: String(p.qty), price: p.price === '' ? '' : String(p.price) })
+  })
+
+  // ── Work done dictation ────────────────────────────────
+  const workDict = useDictation((text) => {
+    const t = text.trim()
+    setWo((w) => {
+      const cur = w.work_done.replace(/\s+$/, '')
+      const sentence = t[0].toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.')
+      return { ...w, work_done: cur ? `${cur}\n${sentence}` : sentence }
+    })
+  })
+
+  // ── Outside work ────────────────────────────────────────
+  const setOutside = (k, field) => (e) =>
+    setWo((w) => ({ ...w, outside_work: w.outside_work.map((o) => (o._k === k ? { ...o, [field]: e.target.value } : o)) }))
+  const addOutside = () => setWo((w) => ({ ...w, outside_work: [...w.outside_work, newOutside()] }))
+  const removeOutside = (k) =>
+    setWo((w) => {
+      const list = w.outside_work.filter((o) => o._k !== k)
+      return { ...w, outside_work: list.length ? list : [newOutside()] }
+    })
+
+  // ── Totals ──────────────────────────────────────────────
+  const totals = useMemo(() => {
+    const parts = wo.parts.reduce((s, p) => s + num(p.qty) * num(p.price), 0)
+    const outside = wo.outside_work.reduce((s, o) => s + num(o.amount), 0)
+    const diag = num(wo.diagnostic_tool_fee)
+    const service = num(wo.total_service)
+    return { parts, outside, diag, service, due: parts + outside + diag + service }
+  }, [wo])
+
+  // ── Save / delete / new ─────────────────────────────────
+  const save = async () => {
+    if (!wo.customer_id) { setMsg({ type: 'error', text: 'Pick a customer from the list, or add a new one, before saving.' }); return }
+    setSaving(true); setMsg(null)
+    const row = {
+      customer_id: wo.customer_id,
+      customer_name: wo.customer_name.trim(),
+      address: wo.address.trim() || null,
+      phone: wo.phone.trim() || null,
+      type_of_machine: wo.type_of_machine.trim() || null,
+      hours_or_mileage: String(wo.hours_or_mileage).trim() || null,
+      received_date: wo.received_date || null,
+      make: wo.make.trim() || null,
+      model: wo.model.trim() || null,
+      year: String(wo.year).trim() || null,
+      serial_no: wo.serial_no.trim() || null,
+      motor_no: wo.motor_no.trim() || null,
+      work_done: wo.work_done.trim() || null,
+      parts: wo.parts.filter((p) => !partIsEmpty(p)).map((p) => ({
+        qty: num(p.qty) || (p.qty === '' ? 1 : num(p.qty)),
+        part_no: p.part_no.trim(),
+        description: p.description.trim(),
+        price: num(p.price),
+      })),
+      outside_work: wo.outside_work
+        .filter((o) => o.description.trim() || String(o.amount).trim())
+        .map((o) => ({ description: o.description.trim(), amount: num(o.amount) })),
+      diagnostic_tool_fee: num(wo.diagnostic_tool_fee),
+      total_service: num(wo.total_service),
+      status: wo.status,
+    }
+    try {
+      const saved = wo.id
+        ? must(await supabase.from('work_orders').update(row).eq('id', wo.id).select('id,wo_number').single())
+        : must(await supabase.from('work_orders').insert(row).select('id,wo_number').single())
+      const next = { ...wo, id: saved.id, wo_number: saved.wo_number }
+      setWo(next)
+      savedSnap.current = snapshot(next)
+      onSaved?.(saved.id)
+      setMsg({ type: 'ok', text: `Work order #${saved.wo_number} saved.` })
+    } catch (e) {
+      setMsg({ type: 'error', text: 'Not saved: ' + e.message })
+    }
+    setSaving(false)
+  }
+
+  const del = async () => {
+    if (!wo.id || !confirm(`Delete work order #${wo.wo_number}? This cannot be undone.`)) return
+    try {
+      must(await supabase.from('work_orders').delete().eq('id', wo.id))
+      savedSnap.current = snapshot(blank())
+      onNew()
+    } catch (e) { setMsg({ type: 'error', text: 'Not deleted: ' + e.message }) }
+  }
+
+  const startNew = () => {
+    if (dirty && !confirm('This work order has unsaved changes. Start a new one anyway?')) return
+    onNew()
+  }
+
+  if (loading) return <div className="empty">Loading work order…</div>
+
+  return (
+    <>
+      <div className="screen-only">
+        <div className="page-head">
+          <div>
+            <h1 className="page-title">{wo.wo_number ? `Work Order #${wo.wo_number}` : 'New Work Order'}</h1>
+            <div className="page-sub">{dirty ? 'Unsaved changes' : wo.id ? 'All changes saved' : 'Fill in the work order below'}</div>
+          </div>
+          <div className="row">
+            {wo.id && <button className="btn" onClick={startNew}><PlusIcon /> New work order</button>}
+          </div>
+        </div>
+
+        <div className="stack">
+          {/* ── Customer ───────────────────────────── */}
+          <section className="card">
+            <div className="card-head"><h2 className="card-title">Customer</h2></div>
+            <div className="card-pad stack" style={{ gap: 12 }}>
+              {wo.customer_id ? (
+                <div className="selected-customer">
+                  <div>
+                    <div className="sc-name">{wo.customer_name}</div>
+                    <div className="small muted">{[wo.phone, wo.address].filter(Boolean).join(' · ') || 'No phone or address on file'}</div>
+                  </div>
+                  <div className="row" style={{ gap: 6 }}>
+                    {customer && <button className="btn sm" onClick={() => setEditCustomer(true)}>Edit</button>}
+                    <button className="btn sm" onClick={clearCustomer}>Change</button>
+                  </div>
+                </div>
+              ) : (
+                <CustomerPicker onPick={pickCustomer} autoFocus={active && !wo.id && window.matchMedia('(pointer: fine)').matches} />
+              )}
+              {wo.customer_id && (
+                <div className="grid g2 collapse">
+                  <label className="field">Address (this work order)
+                    <input className="input" value={wo.address} onChange={set('address')} />
+                  </label>
+                  <label className="field">Phone no.
+                    <input className="input" type="tel" value={wo.phone} onChange={set('phone')} />
+                  </label>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* ── Machine ────────────────────────────── */}
+          <section className="card">
+            <div className="card-head"><h2 className="card-title">Machine</h2></div>
+            <div className="card-pad stack" style={{ gap: 12 }}>
+              {machines.length > 0 && (
+                <div>
+                  <div className="small muted" style={{ marginBottom: 6 }}>This customer's machines — tap to fill in:</div>
+                  <div className="chips">
+                    {machines.map((m, i) => (
+                      <button key={i} type="button" className="chip" onClick={() => fillMachine(m)}>
+                        {[m.year, m.make, m.model].filter(Boolean).join(' ') || m.type_of_machine}
+                        {m.serial_no ? ` · SN ${m.serial_no}` : ''}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="grid g3">
+                <label className="field">Type of machine
+                  <input className="input" value={wo.type_of_machine} onChange={set('type_of_machine')} placeholder="Tractor, combine, swather…" />
+                </label>
+                <label className="field">Hours or mileage
+                  <input className="input" value={wo.hours_or_mileage} onChange={set('hours_or_mileage')} inputMode="decimal" />
+                </label>
+                <label className="field">Received
+                  <input className="input" type="date" value={wo.received_date || ''} onChange={set('received_date')} />
+                </label>
+                <label className="field">Make
+                  <input className="input" value={wo.make} onChange={set('make')} />
+                </label>
+                <label className="field">Model
+                  <input className="input" value={wo.model} onChange={set('model')} />
+                </label>
+                <label className="field">Year
+                  <input className="input" value={wo.year} onChange={set('year')} inputMode="numeric" />
+                </label>
+                <label className="field">Serial no.
+                  <input className="input" value={wo.serial_no} onChange={set('serial_no')} autoCapitalize="characters" />
+                </label>
+                <label className="field">Motor no.
+                  <input className="input" value={wo.motor_no} onChange={set('motor_no')} autoCapitalize="characters" />
+                </label>
+                <label className="field">Status
+                  <select className="input" value={wo.status} onChange={set('status')}>
+                    <option value="open">Open</option>
+                    <option value="completed">Completed</option>
+                    <option value="paid">Paid</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <div className="wo-layout">
+            {/* ── Parts ──────────────────────────────── */}
+            <section className="card">
+              <div className="card-head">
+                <h2 className="card-title">Parts</h2>
+                <div className="row" style={{ gap: 6 }}>
+                  {speechSupported && <MicButton dict={partDict} label="Speak a part" small />}
+                  <button className="btn sm" onClick={() => setWo((w) => ({ ...w, parts: [...w.parts, newPart()] }))}><PlusIcon /> Line</button>
+                </div>
+              </div>
+              <div className="card-pad stack" style={{ gap: 10, paddingTop: 8 }}>
+                {partDict.error && <div className="alert error">{partDict.error}</div>}
+                {(partDict.listening || heardPart) && (
+                  <div className="heard">
+                    {partDict.listening
+                      ? (partDict.interim || 'Listening… say e.g. “2, part number AR 12345, hydraulic filter, at 24.50”')
+                      : <>Heard: “{heardPart}” — check the line below.</>}
+                  </div>
+                )}
+                <table className="parts-table">
+                  <thead>
+                    <tr>
+                      <th className="col-qty">Qty</th>
+                      <th className="col-pn">Part no.</th>
+                      <th>Description</th>
+                      <th className="col-price" style={{ textAlign: 'right' }}>Price</th>
+                      <th className="col-amt" style={{ textAlign: 'right' }}>Amount</th>
+                      <th className="col-x" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {wo.parts.map((p) => (
+                      <tr key={p._k} className={p._k === flashKey ? 'flash' : ''} onAnimationEnd={() => setFlashKey(null)}>
+                        <td className="c-qty"><input className="input num" value={p.qty} onChange={setPart(p._k, 'qty')} inputMode="decimal" placeholder="Qty" aria-label="Quantity" /></td>
+                        <td className="c-pn"><input className="input" value={p.part_no} onChange={setPart(p._k, 'part_no')} placeholder="Part no." aria-label="Part number" autoCapitalize="characters" /></td>
+                        <td className="c-desc"><input className="input" value={p.description} onChange={setPart(p._k, 'description')} placeholder="Description" aria-label="Description" /></td>
+                        <td className="c-price"><input className="input num" value={p.price} onChange={setPart(p._k, 'price')} inputMode="decimal" placeholder="0.00" aria-label="Price" /></td>
+                        <td className="c-amt amount">{num(p.qty) * num(p.price) ? money(num(p.qty) * num(p.price)) : ''}</td>
+                        <td className="c-x"><button className="btn ghost icon" onClick={() => removePart(p._k)} aria-label="Remove line" title="Remove line"><XIcon /></button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="row" style={{ justifyContent: 'flex-end' }}>
+                  <span className="t-label small" style={{ fontWeight: 700, letterSpacing: '.05em' }}>TOTAL PARTS</span>
+                  <strong style={{ minWidth: 100, textAlign: 'right' }}>{money(totals.parts)}</strong>
+                </div>
+              </div>
+            </section>
+
+            {/* ── Work done ──────────────────────────── */}
+            <section className="card">
+              <div className="card-head">
+                <h2 className="card-title">Work Done</h2>
+                {speechSupported && <MicButton dict={workDict} label="Dictate" small />}
+              </div>
+              <div className="card-pad stack" style={{ gap: 10, paddingTop: 12 }}>
+                {workDict.error && <div className="alert error">{workDict.error}</div>}
+                {workDict.listening && <div className="heard">{workDict.interim || 'Listening… describe the work done.'}</div>}
+                <textarea className="input" rows={14} value={wo.work_done} onChange={set('work_done')}
+                  placeholder="Describe the work done. Tap Dictate to speak it." />
+              </div>
+            </section>
+          </div>
+
+          <div className="wo-layout">
+            {/* ── Outside work ───────────────────────── */}
+            <section className="card">
+              <div className="card-head">
+                <h2 className="card-title">Outside Work</h2>
+                <button className="btn sm" onClick={addOutside}><PlusIcon /> Line</button>
+              </div>
+              <div className="card-pad stack" style={{ gap: 8 }}>
+                {wo.outside_work.map((o) => (
+                  <div key={o._k} className="row" style={{ flexWrap: 'nowrap', gap: 6 }}>
+                    <input className="input" value={o.description} onChange={setOutside(o._k, 'description')} placeholder="Description (e.g. machine shop, towing)" />
+                    <input className="input num" style={{ width: 110, flex: 'none' }} value={o.amount} onChange={setOutside(o._k, 'amount')} inputMode="decimal" placeholder="0.00" />
+                    <button className="btn ghost icon" onClick={() => removeOutside(o._k)} aria-label="Remove line"><XIcon /></button>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* ── Totals ─────────────────────────────── */}
+            <section className="card">
+              <div className="card-head"><h2 className="card-title">Totals</h2></div>
+              <div className="card-pad totals">
+                <div className="t-row">
+                  <span className="t-label">Diagnostic tool fee</span>
+                  <input className="input num t-input" value={wo.diagnostic_tool_fee} onChange={set('diagnostic_tool_fee')} inputMode="decimal" placeholder="0.00" />
+                </div>
+                <div className="t-row">
+                  <span className="t-label">Total service</span>
+                  <input className="input num t-input" value={wo.total_service} onChange={set('total_service')} inputMode="decimal" placeholder="0.00" />
+                </div>
+                <div className="t-row"><span className="t-label">Total parts</span><span className="t-val">{money(totals.parts)}</span></div>
+                <div className="t-row"><span className="t-label">Outside work</span><span className="t-val">{money(totals.outside)}</span></div>
+                <div className="total-due"><span className="t-label">Total due</span><span className="t-val">{money(totals.due)}</span></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <div className="savebar">
+          {msg && <div className={`alert ${msg.type}`} style={{ padding: '7px 12px' }}>{msg.text}</div>}
+          <div className="spacer" />
+          {wo.id && <button className="btn danger" onClick={del}><TrashIcon /> Delete</button>}
+          <button className="btn" onClick={() => window.print()}><PrintIcon /> Print</button>
+          <button className="btn primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : wo.id ? 'Save changes' : 'Save work order'}</button>
+        </div>
+      </div>
+
+      {active && <PrintSheet wo={wo} totals={totals} />}
+
+      {editCustomer && customer && (
+        <CustomerModal
+          initial={customer}
+          onClose={() => setEditCustomer(false)}
+          onSaved={(c) => { setEditCustomer(false); pickCustomer(c) }}
+          onUseExisting={(c) => { setEditCustomer(false); pickCustomer(c) }}
+        />
+      )}
+    </>
+  )
+}
