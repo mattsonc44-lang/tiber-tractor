@@ -35,7 +35,7 @@ const snapshot = (w) => JSON.stringify({
   outside_work: w.outside_work.filter((o) => o.description.trim() || String(o.amount).trim()).map(({ _k, ...o }) => o),
 })
 
-export default function WorkOrderForm({ id, active, onNew, onSaved }) {
+export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOpen }) {
   const [wo, setWo] = useState(blank)
   const [customer, setCustomer] = useState(null)
   const [machines, setMachines] = useState([])
@@ -220,11 +220,11 @@ export default function WorkOrderForm({ id, active, onNew, onSaved }) {
       const saved = wo.id
         ? must(await supabase.from('work_orders').update(row).eq('id', wo.id).select('id,wo_number').single())
         : must(await supabase.from('work_orders').insert(row).select('id,wo_number').single())
-      const next = { ...wo, id: saved.id, wo_number: saved.wo_number }
-      setWo(next)
-      savedSnap.current = snapshot(next)
-      onSaved?.(saved.id)
-      setMsg({ type: 'ok', text: `Work order #${saved.wo_number} saved.` })
+      // Saved: the parent opens a fresh, blank work order with a note
+      // saying which number was just saved.
+      savedSnap.current = snapshot(wo)
+      onSaved(saved)
+      return
     } catch (e) {
       setMsg({ type: 'error', text: 'Not saved: ' + e.message })
     }
@@ -259,6 +259,13 @@ export default function WorkOrderForm({ id, active, onNew, onSaved }) {
             {wo.id && <button className="btn" onClick={startNew}><PlusIcon /> New work order</button>}
           </div>
         </div>
+
+        {notice && !wo.customer_id && !wo.id && (
+          <div className="alert ok row" style={{ marginBottom: 16, justifyContent: 'space-between' }}>
+            <span>Work order <b>#{notice.wo_number}</b> saved. Ready for the next one.</span>
+            <button className="btn sm" onClick={() => onOpen(notice.id)}>Open #{notice.wo_number} to print or edit</button>
+          </div>
+        )}
 
         <div className="stack">
           {/* ── Customer ───────────────────────────── */}

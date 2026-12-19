@@ -1,11 +1,11 @@
-"""Builds the app icons in public/icons/ (a "TT" monogram on the brand indigo).
+"""Builds the app icons in public/icons/ (a "TT" monogram on the Ford tractor blue).
 Run: python3 scripts/make-icons.py   (needs Pillow)"""
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 OUT = Path(__file__).resolve().parent.parent / "public" / "icons"
 OUT.mkdir(parents=True, exist_ok=True)
-BRAND = (46, 42, 107)
+BRAND = (28, 78, 154)
 FONTS = ["/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf", "/usr/share/fonts/opentype/inter/Inter-Bold.otf",
          "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
 
@@ -29,7 +29,7 @@ def icon(size, maskable=False, rounded=True):
     # thin underline accent
     w = s * (0.26 if maskable else 0.34)
     y = s / 2 + s * scale * 0.5
-    d.rounded_rectangle([s / 2 - w / 2, y, s / 2 + w / 2, y + s * 0.022], radius=int(s * 0.011), fill=(185, 189, 224))
+    d.rounded_rectangle([s / 2 - w / 2, y, s / 2 + w / 2, y + s * 0.022], radius=int(s * 0.011), fill=(188, 205, 232))
     return img.resize((size, size), Image.LANCZOS)
 
 icon(192).save(OUT / "icon-192.png")

@@ -12,11 +12,11 @@ const updateSW = registerSW({
     const bar = document.createElement('div')
     bar.id = 'update-banner'
     bar.className = 'no-print'
-    bar.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;display:flex;gap:12px;align-items:center;background:#2e2a6b;color:#fff;padding:10px 14px;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.25);font:14px system-ui,sans-serif'
+    bar.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;display:flex;gap:12px;align-items:center;background:#1c4e9a;color:#fff;padding:10px 14px;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.25);font:14px system-ui,sans-serif'
     bar.innerHTML = '<span>A new version is ready. Save your work, then update.</span>'
     const b = document.createElement('button')
     b.textContent = 'Update'
-    b.style.cssText = 'background:#fff;color:#2e2a6b;border:0;border-radius:5px;padding:6px 12px;font-weight:700;cursor:pointer'
+    b.style.cssText = 'background:#fff;color:#1c4e9a;border:0;border-radius:5px;padding:6px 12px;font-weight:700;cursor:pointer'
     b.onclick = () => updateSW(true)
     bar.appendChild(b)
     document.body.appendChild(bar)

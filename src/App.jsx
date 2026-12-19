@@ -104,7 +104,15 @@ export default function App() {
         {/* The editor stays mounted while other tabs are open, so switching
             tabs never loses what was typed. */}
         <div style={{ display: tab === 'new' ? 'block' : 'none' }}>
-          <WorkOrderForm key={editing.key} id={editing.id} active={tab === 'new'} onNew={newWorkOrder} onSaved={(id) => setEditing((e) => ({ ...e, id }))} />
+          <WorkOrderForm
+            key={editing.key}
+            id={editing.id}
+            active={tab === 'new'}
+            notice={editing.notice}
+            onNew={newWorkOrder}
+            onOpen={openWorkOrder}
+            onSaved={(saved) => { setEditing({ id: null, key: Date.now(), notice: saved }); window.scrollTo(0, 0) }}
+          />
         </div>
         {tab === 'search' && <SearchView onOpen={openWorkOrder} />}
         {tab === 'customers' && <CustomersView onOpen={openWorkOrder} />}
