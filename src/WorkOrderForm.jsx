@@ -171,7 +171,20 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
       },
     },
   )
-  const startParts = () => { spokenBuf.current = ''; setHeardPart([]); partDict.start() }
+  const startParts = () => { spokenBuf.current = ''; setHeardPart([]); setKbParts(null); partDict.start() }
+
+  // Backup that works on any phone: dictate into a box with the keyboard's
+  // own microphone (saying "new line" between parts), then add the lines.
+  const [kbParts, setKbParts] = useState(null) // null = box closed
+  useEffect(() => { if (partDict.error && kbParts === null) setKbParts('') }, [partDict.error])
+  const addKeyboardParts = () => {
+    const { complete, rest } = splitSpokenParts(kbParts || '')
+    const lines = [...complete, rest].map((t) => t.trim()).filter(Boolean)
+    setHeardPart([])
+    lines.forEach(addSpokenPart)
+    setKbParts(null)
+    partDict.clearError()
+  }
 
   // ── Work done dictation ────────────────────────────────
   // Tap Dictate once and keep talking; "new line" starts a new line and
@@ -408,11 +421,26 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
                 <h2 className="card-title">Parts</h2>
                 <div className="row" style={{ gap: 6 }}>
                   {speechSupported && <MicButton dict={{ ...partDict, start: startParts }} label="Speak parts" small />}
+                  {kbParts === null && <button className="btn sm" onClick={() => setKbParts('')} title="Type or use the keyboard's microphone">Keyboard mic</button>}
                   <button className="btn sm" onClick={() => setWo((w) => ({ ...w, parts: [...w.parts, newPart()] }))}><PlusIcon /> Line</button>
                 </div>
               </div>
               <div className="card-pad stack" style={{ gap: 10, paddingTop: 8 }}>
                 {partDict.error && <div className="alert error">{partDict.error}</div>}
+                {kbParts !== null && (
+                  <div className="kb-parts">
+                    <div className="small">
+                      Tap the box, then the <b>microphone key on your keyboard</b>, and read off the parts.
+                      Say <b>“new line”</b> between parts, e.g. “2, part number AR 12345, hydraulic filter, at 24.50 <b>new line</b> 1 oil filter at 18.99”.
+                    </div>
+                    <textarea className="input" rows={4} value={kbParts} onChange={(e) => setKbParts(e.target.value)}
+                      placeholder="One part per line" autoFocus />
+                    <div className="row" style={{ justifyContent: 'flex-end' }}>
+                      <button className="btn sm" onClick={() => setKbParts(null)}>Close</button>
+                      <button className="btn sm primary" onClick={addKeyboardParts} disabled={!kbParts.trim()}>Add these parts</button>
+                    </div>
+                  </div>
+                )}
                 {(partDict.listening || heardPart.length > 0) && (
                   <div className="heard">
                     {partDict.listening
@@ -458,7 +486,7 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
                 {speechSupported && <MicButton dict={{ ...workDict, start: startWorkDictation }} label="Dictate" small />}
               </div>
               <div className="card-pad stack" style={{ gap: 10, paddingTop: 12 }}>
-                {workDict.error && <div className="alert error">{workDict.error}</div>}
+                {workDict.error && <div className="alert error">{workDict.error} In this box, saying “new line” with the keyboard microphone starts a new line.</div>}
                 {workDict.listening && <div className="heard">{workDict.interim || <>Listening… say <b>“new line”</b> to start a new line, or <b>“skip a line”</b> for a blank line between. Tap stop when done.</>}</div>}
                 <textarea className="input" rows={14} value={wo.work_done} onChange={set('work_done')}
                   placeholder="Describe the work done. Tap Dictate to speak it." />

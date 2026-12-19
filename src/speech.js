@@ -7,21 +7,27 @@ export const speechSupported = !!Recognition
 
 const isIOS = typeof navigator !== 'undefined' &&
   (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
+// On iPhone only Safari is allowed to listen. Chrome, Firefox, Edge and the
+// built-in browsers of apps like Messages, Gmail or Facebook always refuse.
+const iosOtherBrowser = isIOS && typeof navigator !== 'undefined' &&
+  /CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|FBAN|FBAV|Instagram|Line\/|Twitter|LinkedInApp|Snapchat/.test(navigator.userAgent)
 const isHomeScreenApp = typeof window !== 'undefined' &&
   (window.navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches)
 
-const KEYBOARD_TIP = 'Meanwhile you can tap into the box and use the microphone key on the phone keyboard.'
+const KEYBOARD_TIP = 'Or use the keyboard’s microphone key instead (it works everywhere).'
 
 // Plain-English reasons for the errors browsers report.
 function explain(code) {
+  if ((code === 'not-allowed' || code === 'service-not-allowed') && iosOtherBrowser)
+    return 'On iPhone, voice entry only works in Safari, and this page is open in another browser or app. Open it in Safari. ' + KEYBOARD_TIP
   if (code === 'not-allowed') {
     if (isIOS && isHomeScreenApp) return 'iPhone blocked voice entry in the home-screen app. Open the site in Safari instead, and allow the microphone when asked. ' + KEYBOARD_TIP
     if (isIOS) return 'iPhone blocked the microphone. Check Settings → Safari → Microphone (set to Ask or Allow), then reload the page and try again. ' + KEYBOARD_TIP
     return 'The microphone is blocked for this site. Allow it in the browser’s site settings, then reload the page. ' + KEYBOARD_TIP
   }
   if (code === 'service-not-allowed') {
-    if (isIOS) return 'The microphone is allowed, but the iPhone’s speech service is turned off or not available here. Turn on Settings → General → Keyboard → Enable Dictation' +
-      (isHomeScreenApp ? ', and open the site in Safari instead of the home-screen app' : '') + '. ' + KEYBOARD_TIP
+    if (isIOS && isHomeScreenApp) return 'iPhone doesn’t allow voice entry in the home-screen app. Open the site in Safari instead. ' + KEYBOARD_TIP
+    if (isIOS) return 'The iPhone refused voice entry for this page. Check that it is open in Safari (not Chrome, and not a link opened inside another app), and that Siri and Dictation are not limited in Settings → Screen Time → Content & Privacy Restrictions. ' + KEYBOARD_TIP
     return 'The microphone is allowed, but this browser’s speech service is turned off or not available. Try Chrome. ' + KEYBOARD_TIP
   }
   if (code === 'audio-capture') return 'No microphone was found, or another app is using it. Close other apps using the microphone and try again.'

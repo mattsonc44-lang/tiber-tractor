@@ -61,10 +61,9 @@ If this repository was already connected to a Netlify site for the Price Book, y
 
 ## About voice entry
 
-- It works in **Chrome, Edge and Safari** (iPhone/iPad included). Firefox does not support it, so the mic buttons are hidden there.
+- The **Speak parts** and **Dictate** buttons work in **Chrome, Edge and Safari**. On iPhone they only work in **Safari**: Chrome on iPhone, links opened inside other apps (Messages, Gmail, Facebook) and often the home-screen app are refused by the iPhone. The app says which case it is.
 - The first time, the browser asks to use the microphone. Allow it.
-- The site must be on **https** (Netlify sites are).
-- If the mic button doesn't work in the home-screen version on an iPhone, open the site in Safari instead. Or tap into the box and use the **microphone key on the keyboard**, which works everywhere.
+- **Backup that works on any phone:** the **Keyboard mic** button in Parts opens a box. Tap it, tap the microphone key on the keyboard, read off parts saying **"new line"** between them, then tap **Add these parts**. In Work Done, the keyboard's microphone works right in the box, and "new line" works there too.
 
 ## Files
 

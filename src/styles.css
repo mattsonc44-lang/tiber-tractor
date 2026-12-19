@@ -291,3 +291,5 @@ mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; 
 .sync-badge.off .dot { background: #c9d3e0; }
 .sync-badge.err .dot { background: #ff8a80; }
 @media (max-width: 640px) { .user-chip { gap: 6px; } .user-chip .sync-badge { font-size: 11px; padding: 3px 8px; } }
+
+.kb-parts { display: grid; gap: 8px; padding: 12px; border: 1px dashed var(--line); border-radius: 8px; background: #f8fafc; }
