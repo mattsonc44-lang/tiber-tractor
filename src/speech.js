@@ -16,24 +16,28 @@ const isHomeScreenApp = typeof window !== 'undefined' &&
 
 const KEYBOARD_TIP = 'Or use the keyboard’s microphone key instead (it works everywhere).'
 
-// Plain-English reasons for the errors browsers report.
+// Plain-English reasons for the errors browsers report, with the raw code
+// at the end so a screenshot says exactly what the phone answered.
 function explain(code) {
+  return explainText(code) + ' [' + code + ']'
+}
+function explainText(code) {
   if ((code === 'not-allowed' || code === 'service-not-allowed') && iosOtherBrowser)
     return 'On iPhone, voice entry only works in Safari, and this page is open in another browser or app. Open it in Safari. ' + KEYBOARD_TIP
   if (code === 'not-allowed') {
     if (isIOS && isHomeScreenApp) return 'iPhone blocked voice entry in the home-screen app. Open the site in Safari instead, and allow the microphone when asked. ' + KEYBOARD_TIP
-    if (isIOS) return 'iPhone blocked the microphone. Check Settings → Safari → Microphone (set to Ask or Allow), then reload the page and try again. ' + KEYBOARD_TIP
+    if (isIOS) return 'iPhone blocked the microphone for this site. In Safari, tap the aA (or page menu) button in the address bar → Website Settings → Microphone → Allow. Also check Settings → Apps → Safari → Microphone is Ask or Allow. Then reload the page. ' + KEYBOARD_TIP
     return 'The microphone is blocked for this site. Allow it in the browser’s site settings, then reload the page. ' + KEYBOARD_TIP
   }
   if (code === 'service-not-allowed') {
     if (isIOS && isHomeScreenApp) return 'iPhone doesn’t allow voice entry in the home-screen app. Open the site in Safari instead. ' + KEYBOARD_TIP
-    if (isIOS) return 'The iPhone refused voice entry for this page. Check that it is open in Safari (not Chrome, and not a link opened inside another app), and that Siri and Dictation are not limited in Settings → Screen Time → Content & Privacy Restrictions. ' + KEYBOARD_TIP
+    if (isIOS) return 'The iPhone refused voice entry. In Safari, voice entry runs through Siri, so Siri must be turned on: Settings → Siri (or Apple Intelligence & Siri) → turn on “Press Side Button for Siri” or “Listen for Siri”. Also check that Siri isn’t limited in Settings → Screen Time → Content & Privacy Restrictions, then close and reopen Safari. ' + KEYBOARD_TIP
     return 'The microphone is allowed, but this browser’s speech service is turned off or not available. Try Chrome. ' + KEYBOARD_TIP
   }
   if (code === 'audio-capture') return 'No microphone was found, or another app is using it. Close other apps using the microphone and try again.'
   if (code === 'network') return 'Voice entry needs an internet connection on this device. ' + KEYBOARD_TIP
   if (code === 'language-not-supported') return 'Voice entry does not support English (US) on this device.'
-  return 'Voice entry stopped (' + code + '). Tap the microphone to try again.'
+  return 'Voice entry stopped. Tap the microphone to try again.'
 }
 
 // One dictation session at a time. onFinal(text) gets the finished phrase;
