@@ -48,6 +48,8 @@ export function useDictation(onFinal, { continuous = false, onChunk } = {}) {
     rec.onerror = (e) => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed')
         setError('Microphone permission was denied. Allow the microphone for this site and try again.')
+      else if (e.error === 'network')
+        setError('Voice entry needs an internet connection on this device. Type instead, or use the microphone key on your phone keyboard.')
       else if (e.error !== 'aborted' && e.error !== 'no-speech')
         setError('Voice entry stopped: ' + e.error)
     }

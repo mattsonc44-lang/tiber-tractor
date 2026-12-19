@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
-import { supabase, must } from './supabase.js'
+import { useMemo, useState } from 'react'
+import * as store from './store.js'
 import { useDictation, speechSupported } from './speech.js'
-import { money, fmtDate, words } from './util.js'
+import { money, fmtDate, words, woTotals } from './util.js'
 import MicButton from './MicButton.jsx'
 import { SearchIcon } from './icons.jsx'
 
@@ -13,7 +13,23 @@ const FIELDS = [
   { id: 'machine', label: 'Machine / serial' },
 ]
 
-const COLS = 'id,wo_number,received_date,customer_name,type_of_machine,make,model,year,serial_no,work_done,parts,total_due,status'
+const MACHINE = ['type_of_machine', 'make', 'model', 'year', 'serial_no', 'motor_no']
+
+// The text each search field looks through, for one work order.
+function haystack(w, field) {
+  const c = store.customer(w.customer_id)
+  const names = [w.customer_name, c?.company_name, c?.contact_name].join(' ')
+  const parts = (w.parts || []).map((p) => `${p.part_no || ''} ${p.description || ''}`).join(' ')
+  const machine = MACHINE.map((k) => w[k] || '').join(' ')
+  let t
+  if (field === 'name') t = names
+  else if (field === 'part') t = parts
+  else if (field === 'work') t = w.work_done || ''
+  else if (field === 'machine') t = machine
+  else t = [w.wo_number, names, w.address, w.phone, machine, w.work_done, parts,
+    (w.outside_work || []).map((o) => o.description).join(' ')].join(' ')
+  return t.toLowerCase()
+}
 
 // Wraps each search word in <mark>.
 function Highlight({ text, terms }) {
@@ -35,36 +51,19 @@ export default function SearchView({ onOpen }) {
   const [term, setTerm] = useState('')
   const [field, setField] = useState('all')
   const [status, setStatus] = useState('')
-  const [rows, setRows] = useState(null)
-  const [err, setErr] = useState('')
-  const seq = useRef(0)
   const dict = useDictation((t) => setTerm(t.replace(/[.?!]$/, '')))
+  const ver = store.useStore()
 
-  useEffect(() => {
-    const my = ++seq.current
-    const t = setTimeout(async () => {
-      try {
-        let q = supabase.from('work_orders').select(COLS)
-          .order('received_date', { ascending: false, nullsFirst: false })
-          .order('wo_number', { ascending: false })
-          .limit(150)
-        if (status) q = q.eq('status', status)
-        const ws = words(term)
-        if (ws.length) {
-          // Every word must match (in any order).
-          if (field === 'machine') {
-            for (const w of ws) q = q.or(['type_of_machine', 'make', 'model', 'year', 'serial_no', 'motor_no'].map((c) => `${c}.ilike.%${w}%`).join(','))
-          } else {
-            const col = FIELDS.find((f) => f.id === field).col
-            for (const w of ws) q = q.ilike(col, `%${w}%`)
-          }
-        }
-        const data = must(await q)
-        if (my === seq.current) { setRows(data); setErr('') }
-      } catch (e) { if (my === seq.current) setErr(e.message) }
-    }, 220)
-    return () => clearTimeout(t)
-  }, [term, field, status])
+  // Searches the work orders kept on this device, so it works offline.
+  // Every word must match, in any order.
+  const rows = useMemo(() => {
+    const ws = words(term)
+    return store.workOrders()
+      .filter((w) => !status || w.status === status)
+      .filter((w) => { if (!ws.length) return true; const h = haystack(w, field); return ws.every((x) => h.includes(x)) })
+      .sort((a, b) => String(b.received_date || '').localeCompare(String(a.received_date || '')) || (b.wo_number || 1e12) - (a.wo_number || 1e12))
+      .slice(0, 150)
+  }, [term, field, status, ver])
 
   const terms = words(term)
 
@@ -102,10 +101,9 @@ export default function SearchView({ onOpen }) {
         {dict.error && <div className="alert error">{dict.error}</div>}
       </div>
 
-      {err && <div className="alert error">Search failed: {err}</div>}
 
       <div className="card" style={{ overflow: 'hidden' }}>
-        {rows === null ? <div className="empty">Loading…</div> : !rows.length ? (
+        {!rows.length ? (
           <div className="empty">{term ? `No work orders match “${term}”.` : 'No work orders yet.'}</div>
         ) : (
           <>
@@ -127,7 +125,7 @@ export default function SearchView({ onOpen }) {
                   const showWork = field === 'work' || (terms.length && field === 'all' && terms.some((t) => (r.work_done || '').toLowerCase().includes(t)))
                   return (
                     <tr key={r.id} className="click" onClick={() => onOpen(r.id)}>
-                      <td className="wo">#{r.wo_number}</td>
+                      <td className="wo">{r.wo_number ? `#${r.wo_number}` : <span className="badge open">Pending</span>}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.received_date)}</td>
                       <td>
                         <div style={{ fontWeight: 600 }}><Highlight text={r.customer_name} terms={field === 'all' || field === 'name' ? terms : []} /></div>
@@ -144,7 +142,7 @@ export default function SearchView({ onOpen }) {
                         <Highlight text={[r.year, r.make, r.model].filter(Boolean).join(' ') || r.type_of_machine} terms={field === 'all' || field === 'machine' ? terms : []} />
                         {r.serial_no && <div className="small muted">SN <Highlight text={r.serial_no} terms={terms} /></div>}
                       </td>
-                      <td className="num">{money(r.total_due)}</td>
+                      <td className="num">{money(woTotals(r).due)}</td>
                       <td className="hide-sm"><span className={`badge ${r.status}`}>{r.status}</span></td>
                     </tr>
                   )

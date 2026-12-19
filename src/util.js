@@ -33,3 +33,13 @@ export const cleanTerm = (s) =>
   String(s || '').replace(/[,()*%_\\":#]/g, ' ').replace(/\s+/g, ' ').trim()
 
 export const words = (s) => cleanTerm(s).toLowerCase().split(' ').filter(Boolean)
+
+// Totals worked out from the lines, so they're right even before a work
+// order has synced (the database works out the same numbers).
+export const woTotals = (w) => {
+  const parts = (w.parts || []).reduce((s, p) => s + (num(p.qty) || (p.qty === '' || p.qty == null ? 1 : 0)) * num(p.price), 0)
+  const outside = (w.outside_work || []).reduce((s, o) => s + num(o.amount), 0)
+  const diag = num(w.diagnostic_tool_fee)
+  const service = num(w.total_service)
+  return { parts, outside, diag, service, due: parts + outside + diag + service }
+}

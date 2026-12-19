@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase, isConfigured } from './supabase.js'
+import * as store from './store.js'
 import WorkOrderForm from './WorkOrderForm.jsx'
 import SearchView from './SearchView.jsx'
 import CustomersView from './CustomersView.jsx'
@@ -53,22 +54,81 @@ function NotConfigured() {
   )
 }
 
+// Header badge: Synced / Syncing / Offline / "3 waiting to sync".
+function SyncBadge() {
+  store.useStore()
+  const st = store.status
+  const n = store.pendingCount()
+  if (!st.ready) return null
+  let text, tone
+  if (st.syncing) { text = 'Syncing…'; tone = 'busy' }
+  else if (!st.online) { text = n ? `Offline · ${n} waiting to sync` : 'Offline · working on this device'; tone = 'off' }
+  else if (st.error) { text = n ? `${n} waiting to sync` : 'Sync problem'; tone = 'err' }
+  else if (n) { text = `${n} waiting to sync`; tone = 'busy' }
+  else { text = 'Synced'; tone = 'ok' }
+  const title = (st.error ? st.error + '\n' : '') +
+    (st.lastSync ? 'Last synced ' + new Date(st.lastSync).toLocaleString() : 'Not synced yet') + '. Tap to sync now.'
+  return (
+    <button className={`sync-badge ${tone}`} onClick={() => store.sync()} title={title}>
+      <span className="dot" />{text}
+    </button>
+  )
+}
+
+function Notices() {
+  store.useStore()
+  return store.status.notices.map((t, i) => (
+    <div key={i} className="alert warn row no-print" style={{ marginBottom: 12, justifyContent: 'space-between' }}>
+      <span>{t}</span>
+      <button className="btn sm" onClick={() => store.dismissNotice(i)}>OK</button>
+    </div>
+  ))
+}
+
+const LAST_USER = 'tiber_last_user'
+
 export default function App() {
   const [session, setSession] = useState(undefined)
   const [tab, setTab] = useState('new')
   // Which work order is open in the editor (null = new) and a key to reset it.
   const [editing, setEditing] = useState({ id: null, key: 0 })
 
+  // With no internet the sign-in can't be checked, so the last person who
+  // signed in on this device keeps working offline; sync waits for a real
+  // sign-in once the connection is back.
+  const offlineSession = () => {
+    const email = localStorage.getItem(LAST_USER)
+    return email && !navigator.onLine ? { user: { email }, offline: true } : null
+  }
   useEffect(() => {
     if (!supabase) return
-    supabase.auth.getSession().then(({ data }) => setSession(data.session))
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
-    return () => sub.subscription.unsubscribe()
+    supabase.auth.getSession().then(
+      ({ data }) => setSession(data.session || offlineSession()),
+      () => setSession(offlineSession()),
+    )
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s || offlineSession()))
+    const back = () => supabase.auth.getSession().then(({ data }) => { if (data.session) setSession(data.session) })
+    window.addEventListener('online', back)
+    return () => { sub.subscription.unsubscribe(); window.removeEventListener('online', back) }
   }, [])
+  useEffect(() => {
+    if (!session) return
+    if (session.user?.email) localStorage.setItem(LAST_USER, session.user.email)
+    store.initStore()
+  }, [session])
+  store.useStore()
 
   if (!isConfigured) return <NotConfigured />
   if (session === undefined) return null
   if (!session) return <Login />
+  if (!store.status.ready) return <div className="empty">Loading…</div>
+
+  const signOut = () => {
+    const n = store.pendingCount()
+    if (n && !confirm(`${n} change${n === 1 ? ' has' : 's have'} not synced yet. They stay saved on this device and sync after the next sign-in. Sign out anyway?`)) return
+    localStorage.removeItem(LAST_USER)
+    supabase.auth.signOut()
+  }
 
   const openWorkOrder = (id) => { setEditing({ id, key: Date.now() }); setTab('new') }
   const newWorkOrder = () => { setEditing({ id: null, key: Date.now() }); setTab('new') }
@@ -86,8 +146,9 @@ export default function App() {
               </div>
             </div>
             <div className="user-chip">
+              <SyncBadge />
               <span className="hide-sm">{session.user.email}</span>
-              <button onClick={() => supabase.auth.signOut()}>Sign out</button>
+              <button onClick={signOut}>Sign out</button>
             </div>
           </div>
           <nav className="tabs">
@@ -101,6 +162,7 @@ export default function App() {
         </div>
       </header>
       <main>
+        <Notices />
         {/* The editor stays mounted while other tabs are open, so switching
             tabs never loses what was typed. */}
         <div style={{ display: tab === 'new' ? 'block' : 'none' }}>

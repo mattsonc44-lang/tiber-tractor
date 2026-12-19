@@ -29,6 +29,7 @@ create table if not exists public.customers (
   notes         text,
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
+  deleted_at    timestamptz,          -- set instead of deleting, so offline devices hear about it
   constraint customers_has_name check (
     coalesce(nullif(trim(company_name), ''), nullif(trim(contact_name), '')) is not null
   )
@@ -84,9 +85,12 @@ create table if not exists public.work_orders (
 
   created_by           uuid default auth.uid() references auth.users(id) on delete set null,
   created_at           timestamptz not null default now(),
-  updated_at           timestamptz not null default now()
+  updated_at           timestamptz not null default now(),
+  deleted_at           timestamptz   -- set instead of deleting, so offline devices hear about it
 );
 
+create index if not exists customers_updated_idx   on public.customers (updated_at);
+create index if not exists work_orders_updated_idx on public.work_orders (updated_at);
 create index if not exists work_orders_customer_idx on public.work_orders (customer_id);
 create index if not exists work_orders_received_idx on public.work_orders (received_date desc);
 create index if not exists work_orders_created_by_idx on public.work_orders (created_by);
@@ -180,8 +184,8 @@ create trigger customers_after_rename
 
 
 -- ── Merge duplicate customers ────────────────────────────────
--- Moves every work order from one customer to another, then deletes the
--- duplicate. Called from the Customers screen.
+-- Moves every work order from one customer to another, then marks the
+-- duplicate deleted (devices drop it on their next sync). Called from the Customers screen.
 create or replace function public.merge_customers(keep_id uuid, remove_id uuid)
 returns void
 language plpgsql
@@ -193,7 +197,7 @@ begin
     raise exception 'Pick two different customers';
   end if;
   update public.work_orders set customer_id = keep_id where customer_id = remove_id;
-  delete from public.customers where id = remove_id;
+  update public.customers set deleted_at = now() where id = remove_id;
 end;
 $$;
 

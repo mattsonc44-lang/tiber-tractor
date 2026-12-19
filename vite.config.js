@@ -23,10 +23,13 @@ export default defineConfig({
           { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       },
+      // Keep the whole app (pages included) on the device so it opens with
+      // no internet. A new version still waits for the Update button.
       workbox: {
-        globPatterns: ['**/*.{js,css,png,svg}'],
-        navigateFallback: null,
-        globIgnores: ['**/index.html']
+        globPatterns: ['**/*.{js,css,png,svg,html,webmanifest}'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/^\/tiber-pricebook\.html/]
       }
     })
   ],

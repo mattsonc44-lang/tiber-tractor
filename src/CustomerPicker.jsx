@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useStore } from './store.js'
 import { searchCustomers } from './customers.js'
 import { customerLabel } from './util.js'
 import CustomerModal from './CustomerModal.jsx'
@@ -9,25 +10,14 @@ import { PlusIcon, SearchIcon } from './icons.jsx'
 export default function CustomerPicker({ onPick, autoFocus, allowAdd = true }) {
   const [term, setTerm] = useState('')
   const [open, setOpen] = useState(false)
-  const [results, setResults] = useState([])
   const [hi, setHi] = useState(0)
   const [adding, setAdding] = useState(null)
-  const seq = useRef(0)
+  const ver = useStore()
 
   const typed = term.trim().length > 0
   const show = open && typed
-
-  useEffect(() => {
-    if (!typed) { ++seq.current; setResults([]); return }
-    const my = ++seq.current
-    const t = setTimeout(async () => {
-      try {
-        const r = await searchCustomers(term)
-        if (my === seq.current) { setResults(r); setHi(0) }
-      } catch { /* network hiccup: keep the old list */ }
-    }, 160)
-    return () => clearTimeout(t)
-  }, [term, typed])
+  // Searches the customer list kept on this device, so it works offline.
+  const results = useMemo(() => (typed ? searchCustomers(term) : []), [term, typed, ver])
 
   const pick = (c) => { onPick(c); setTerm(''); setOpen(false) }
 
@@ -62,7 +52,7 @@ export default function CustomerPicker({ onPick, autoFocus, allowAdd = true }) {
         placeholder="Search customers by name, company or phone…"
         value={term}
         autoFocus={autoFocus}
-        onChange={(e) => { setTerm(e.target.value); setOpen(true) }}
+        onChange={(e) => { setTerm(e.target.value); setOpen(true); setHi(0) }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 180)}
         onKeyDown={onKey}

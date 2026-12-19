@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { supabase, must } from './supabase.js'
+import { supabase } from './supabase.js'
+import * as store from './store.js'
 import { useDictation, speechSupported } from './speech.js'
 import { parsePartSpeech, splitSpokenParts } from './partParser.js'
 import { startWork, addWork, endWork } from './workDictation.js'
@@ -29,6 +30,19 @@ const blank = () => ({
 
 const MACHINE_FIELDS = ['type_of_machine', 'make', 'model', 'year', 'serial_no', 'motor_no']
 
+// A saved work order (from the device copy) in the shape the form edits.
+const fromRecord = (row) => ({
+  ...blank(),
+  ...Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, v ?? ''])),
+  id: row.id, customer_id: row.customer_id, wo_number: row.wo_number || null,
+  parts: [...(row.parts || []).map((p) => newPart({ ...p, qty: String(p.qty ?? ''), price: String(p.price ?? '') })), newPart()],
+  outside_work: (row.outside_work || []).length ? row.outside_work.map((o) => newOutside({ ...o, amount: String(o.amount ?? '') })) : [newOutside()],
+  diagnostic_tool_fee: row.diagnostic_tool_fee ? String(row.diagnostic_tool_fee) : '',
+  total_service: row.total_service ? String(row.total_service) : '',
+})
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+
 // What gets saved, so "unsaved changes" ignores empty rows and key numbers.
 const snapshot = (w) => JSON.stringify({
   ...w,
@@ -37,77 +51,52 @@ const snapshot = (w) => JSON.stringify({
 })
 
 export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOpen }) {
-  const [wo, setWo] = useState(blank)
-  const [customer, setCustomer] = useState(null)
-  const [machines, setMachines] = useState([])
-  const [loading, setLoading] = useState(!!id)
+  // Opened from the copy on this device, so it works offline.
+  const [opened] = useState(() => (id ? store.workOrder(id) : null))
+  const [wo, setWo] = useState(() => (opened ? fromRecord(opened) : blank()))
+  const ver = store.useStore()
+  const customer = useMemo(() => store.customer(wo.customer_id), [wo.customer_id, ver])
+  const loading = false
   const [saving, setSaving] = useState(false)
-  const [msg, setMsg] = useState(null)
+  const [msg, setMsg] = useState(() => (id && !opened
+    ? { type: 'error', text: 'That work order is not on this device (it may have been deleted on another device).' } : null))
   const [editCustomer, setEditCustomer] = useState(false)
   const [flashKey, setFlashKey] = useState(null)
   const [heardPart, setHeardPart] = useState([])
-  const savedSnap = useRef(snapshot(blank()))
+  const savedSnap = useRef(null)
+  if (savedSnap.current === null) savedSnap.current = snapshot(wo)
   // The number this work order will get when saved (new work orders only).
   const [nextNumber, setNextNumber] = useState(null)
   useEffect(() => {
-    if (id) return
-    supabase.rpc('next_wo_number').then(({ data }) => { if (data) setNextNumber(data) })
+    if (id || !navigator.onLine) return
+    supabase.rpc('next_wo_number').then(({ data }) => { if (data) setNextNumber(data) }, () => {})
   }, [id])
 
   const set = (k) => (e) => setWo((w) => ({ ...w, [k]: e.target.value }))
 
-  // ── Load an existing work order ─────────────────────────
-  useEffect(() => {
-    if (!id) return
-    let gone = false
-    ;(async () => {
-      try {
-        const row = must(await supabase.from('work_orders').select('*').eq('id', id).single())
-        const w = {
-          ...blank(),
-          ...Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v ?? ''])),
-          id: row.id, customer_id: row.customer_id,
-          parts: [...(row.parts || []).map((p) => newPart(p)), newPart()],
-          outside_work: (row.outside_work || []).length ? row.outside_work.map((o) => newOutside(o)) : [newOutside()],
-          diagnostic_tool_fee: row.diagnostic_tool_fee ? String(row.diagnostic_tool_fee) : '',
-          total_service: row.total_service ? String(row.total_service) : '',
-        }
-        if (gone) return
-        setWo(w)
-        savedSnap.current = snapshot(w)
-        if (row.customer_id) {
-          const { data } = await supabase.from('customers').select('*').eq('id', row.customer_id).maybeSingle()
-          if (!gone) setCustomer(data || null)
-        }
-      } catch (e) { if (!gone) setMsg({ type: 'error', text: 'Could not open that work order: ' + e.message }) }
-      if (!gone) setLoading(false)
-    })()
-    return () => { gone = true }
-  }, [id])
-
   // ── This customer's machines from earlier work orders ───
+  const machines = useMemo(() => {
+    if (!wo.customer_id) return []
+    const seen = new Set()
+    const list = []
+    const mine = store.workOrders().filter((m) => m.customer_id === wo.customer_id && m.id !== wo.id)
+      .sort((x, y) => String(y.received_date || '').localeCompare(String(x.received_date || '')))
+    for (const m of mine) {
+      if (!m.make && !m.model && !m.serial_no && !m.type_of_machine) continue
+      const k = (m.serial_no || '').trim().toLowerCase() || [m.make, m.model, m.year].join('|').toLowerCase()
+      if (seen.has(k)) continue
+      seen.add(k); list.push(m)
+    }
+    return list
+  }, [wo.customer_id, wo.id, ver])
+
+  // An open work order saved offline gets its number once it syncs.
+  const syncedNumber = wo.id && !wo.wo_number ? store.workOrder(wo.id)?.wo_number : null
   useEffect(() => {
-    if (!wo.customer_id) { setMachines([]); return }
-    let gone = false
-    supabase.from('work_orders')
-      .select('type_of_machine,make,model,year,serial_no,motor_no,received_date')
-      .eq('customer_id', wo.customer_id)
-      .order('received_date', { ascending: false })
-      .limit(60)
-      .then(({ data }) => {
-        if (gone || !data) return
-        const seen = new Set()
-        const list = []
-        for (const m of data) {
-          if (!m.make && !m.model && !m.serial_no && !m.type_of_machine) continue
-          const k = (m.serial_no || '').trim().toLowerCase() || [m.make, m.model, m.year].join('|').toLowerCase()
-          if (seen.has(k)) continue
-          seen.add(k); list.push(m)
-        }
-        setMachines(list)
-      })
-    return () => { gone = true }
-  }, [wo.customer_id])
+    if (!syncedNumber) return
+    setWo((w) => ({ ...w, wo_number: syncedNumber }))
+    savedSnap.current = JSON.stringify({ ...JSON.parse(savedSnap.current), wo_number: syncedNumber })
+  }, [syncedNumber])
 
   const dirty = snapshot(wo) !== savedSnap.current
 
@@ -121,7 +110,6 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
 
   // ── Customer ────────────────────────────────────────────
   const pickCustomer = (c) => {
-    setCustomer(c)
     setWo((w) => ({
       ...w,
       customer_id: c.id,
@@ -131,7 +119,6 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
     }))
   }
   const clearCustomer = () => {
-    setCustomer(null)
     setWo((w) => ({ ...w, customer_id: null, customer_name: '', address: '', phone: '' }))
   }
   const fillMachine = (m) => setWo((w) => ({ ...w, ...Object.fromEntries(MACHINE_FIELDS.map((k) => [k, m[k] || ''])) }))
@@ -265,13 +252,13 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
       status: wo.status,
     }
     try {
-      const saved = wo.id
-        ? must(await supabase.from('work_orders').update(row).eq('id', wo.id).select('id,wo_number').single())
-        : must(await supabase.from('work_orders').insert(row).select('id,wo_number').single())
-      // Saved: the parent opens a fresh, blank work order with a note
-      // saying which number was just saved.
+      // Saved on this device first; then, if there's a connection, give the
+      // sync a few seconds so the note can show the real number.
+      const rec = await store.saveWorkOrder({ ...row, id: wo.id || undefined }, opened?.updated_at)
+      if (navigator.onLine) await Promise.race([store.sync(), wait(6000)])
+      const now = store.workOrder(rec.id)
       savedSnap.current = snapshot(wo)
-      onSaved(saved)
+      onSaved({ id: rec.id, wo_number: now && !store.isPending(rec.id) ? now.wo_number : null })
       return
     } catch (e) {
       setMsg({ type: 'error', text: 'Not saved: ' + e.message })
@@ -280,9 +267,9 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
   }
 
   const del = async () => {
-    if (!wo.id || !confirm(`Delete work order #${wo.wo_number}? This cannot be undone.`)) return
+    if (!wo.id || !confirm(`Delete work order ${wo.wo_number ? '#' + wo.wo_number : ''}? This cannot be undone.`)) return
     try {
-      must(await supabase.from('work_orders').delete().eq('id', wo.id))
+      await store.deleteWorkOrder(wo.id)
       savedSnap.current = snapshot(blank())
       onNew()
     } catch (e) { setMsg({ type: 'error', text: 'Not deleted: ' + e.message }) }
@@ -292,7 +279,7 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
   // entered) and start a blank work order. Saved work orders are not touched.
   const cancel = () => {
     if (dirty && !confirm(wo.id
-      ? `Discard your changes to work order #${wo.wo_number}? The saved copy stays as it was.`
+      ? `Discard your changes to this work order? The saved copy stays as it was.`
       : 'Clear this work order? Everything entered will be lost.')) return
     onNew()
   }
@@ -310,7 +297,7 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
         <div className="page-head">
           <div>
             <h1 className="page-title">
-              {wo.wo_number ? `Work Order #${wo.wo_number}` : nextNumber ? `Work Order #${nextNumber}` : 'New Work Order'}
+              {wo.wo_number ? `Work Order #${wo.wo_number}` : wo.id ? 'Work Order (number when synced)' : nextNumber ? `Work Order #${nextNumber}` : 'New Work Order'}
               {!wo.id && <span className="badge open" style={{ marginLeft: 10, verticalAlign: 'middle' }}>New</span>}
             </h1>
             <div className="page-sub">{dirty ? 'Unsaved changes' : wo.id ? 'All changes saved' : 'Fill in the work order below'}</div>
@@ -322,8 +309,10 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
 
         {notice && !wo.customer_id && !wo.id && (
           <div className="alert ok row" style={{ marginBottom: 16, justifyContent: 'space-between' }}>
-            <span>Work order <b>#{notice.wo_number}</b> saved. Ready for the next one.</span>
-            <button className="btn sm" onClick={() => onOpen(notice.id)}>Open #{notice.wo_number} to print or edit</button>
+            <span>{notice.wo_number
+              ? <>Work order <b>#{notice.wo_number}</b> saved. Ready for the next one.</>
+              : <>Work order saved on this device. It gets its number when it syncs. Ready for the next one.</>}</span>
+            <button className="btn sm" onClick={() => onOpen(notice.id)}>Open {notice.wo_number ? `#${notice.wo_number}` : 'it'} to print or edit</button>
           </div>
         )}
 

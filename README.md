@@ -18,6 +18,19 @@ An entry system that matches the paper Tiber Tractor work order. You can:
 
 Work orders are numbered automatically, starting at 1001.
 
+### Works without internet
+
+Every phone, tablet or computer that signs in keeps its own full copy of the customers and work orders, so the app keeps working with no service:
+
+- **Saving with no internet** saves on the device. The header badge shows **Offline · 3 waiting to sync**. When the connection comes back, the app sends them up automatically (or tap the badge to sync now).
+- **Work order numbers** come from the cloud. A work order saved offline shows **Pending** until it syncs, then gets its real number.
+- **Searching, the customer list and opening old work orders** all work offline.
+- **Changes from other devices** (new work orders, edits, deletes, merged customers) arrive on the next sync, which runs every 30 seconds while the app is open and whenever it comes back online.
+- If the same work order is edited on two devices before either syncs, the last one saved wins, and the app says so.
+- Once installed to the home screen, the app opens with no internet too.
+- What still needs internet: **voice entry** on most phones (typing, and the phone keyboard's own microphone, still work), **merging customers**, and **signing in** the first time on a device.
+- Signing out with unsynced work warns you first. That work stays on the device and syncs after the next sign-in.
+
 ---
 
 ## Part 1: Set up the database (Supabase, one time, about 10 minutes)
