@@ -5,6 +5,31 @@ const Recognition =
 
 export const speechSupported = !!Recognition
 
+const isIOS = typeof navigator !== 'undefined' &&
+  (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
+const isHomeScreenApp = typeof window !== 'undefined' &&
+  (window.navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches)
+
+const KEYBOARD_TIP = 'Meanwhile you can tap into the box and use the microphone key on the phone keyboard.'
+
+// Plain-English reasons for the errors browsers report.
+function explain(code) {
+  if (code === 'not-allowed') {
+    if (isIOS && isHomeScreenApp) return 'iPhone blocked voice entry in the home-screen app. Open the site in Safari instead, and allow the microphone when asked. ' + KEYBOARD_TIP
+    if (isIOS) return 'iPhone blocked the microphone. Check Settings → Safari → Microphone (set to Ask or Allow), then reload the page and try again. ' + KEYBOARD_TIP
+    return 'The microphone is blocked for this site. Allow it in the browser’s site settings, then reload the page. ' + KEYBOARD_TIP
+  }
+  if (code === 'service-not-allowed') {
+    if (isIOS) return 'The microphone is allowed, but the iPhone’s speech service is turned off or not available here. Turn on Settings → General → Keyboard → Enable Dictation' +
+      (isHomeScreenApp ? ', and open the site in Safari instead of the home-screen app' : '') + '. ' + KEYBOARD_TIP
+    return 'The microphone is allowed, but this browser’s speech service is turned off or not available. Try Chrome. ' + KEYBOARD_TIP
+  }
+  if (code === 'audio-capture') return 'No microphone was found, or another app is using it. Close other apps using the microphone and try again.'
+  if (code === 'network') return 'Voice entry needs an internet connection on this device. ' + KEYBOARD_TIP
+  if (code === 'language-not-supported') return 'Voice entry does not support English (US) on this device.'
+  return 'Voice entry stopped (' + code + '). Tap the microphone to try again.'
+}
+
 // One dictation session at a time. onFinal(text) gets the finished phrase;
 // `interim` shows what is being heard while the user talks.
 // Options: continuous (keep listening across pauses until stopped) and
@@ -14,58 +39,90 @@ export function useDictation(onFinal, { continuous = false, onChunk } = {}) {
   const [interim, setInterim] = useState('')
   const [error, setError] = useState('')
   const recRef = useRef(null)
+  const sessionRef = useRef(null)
   const cbRef = useRef(onFinal)
   cbRef.current = onFinal
   const chunkRef = useRef(onChunk)
   chunkRef.current = onChunk
 
-  useEffect(() => () => recRef.current?.abort(), [])
+  useEffect(() => () => { try { recRef.current?.abort() } catch { /* already gone */ } }, [])
 
   const start = () => {
     if (!Recognition) {
       setError('Voice entry is not available in this browser. Use Chrome, Edge or Safari, or the microphone key on your phone keyboard.')
       return
     }
-    recRef.current?.abort()
+    try { recRef.current?.abort() } catch { /* already gone */ }
+
     const rec = new Recognition()
     rec.lang = 'en-US'
     rec.interimResults = true
     rec.continuous = continuous
     rec.maxAlternatives = 1
-    let finalText = ''
+
+    // Ends the session exactly once, whichever comes first: the browser's
+    // own end signal, an error, or the stop button. Some phones never send
+    // the end signal after an error, which used to leave the button stuck.
+    const session = { finalText: '', done: false }
+    const finish = () => {
+      if (session.done) return
+      session.done = true
+      if (sessionRef.current === session) {
+        setListening(false)
+        setInterim('')
+      }
+      const t = session.finalText.trim()
+      if (t) cbRef.current(t)
+    }
+    session.finish = finish
+
     rec.onresult = (e) => {
+      if (session.done) return
       let live = ''
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i]
         if (r.isFinal) {
-          finalText += ' ' + r[0].transcript
+          session.finalText += ' ' + r[0].transcript
           chunkRef.current?.(r[0].transcript)
-        }
-        else live += r[0].transcript
+        } else live += r[0].transcript
       }
       setInterim(live)
     }
     rec.onerror = (e) => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed')
-        setError('Microphone permission was denied. Allow the microphone for this site and try again.')
-      else if (e.error === 'network')
-        setError('Voice entry needs an internet connection on this device. Type instead, or use the microphone key on your phone keyboard.')
-      else if (e.error !== 'aborted' && e.error !== 'no-speech')
-        setError('Voice entry stopped: ' + e.error)
+      if (e.error === 'aborted' || e.error === 'no-speech') return
+      setError(explain(e.error))
+      try { rec.abort() } catch { /* already gone */ }
+      finish()
     }
-    rec.onend = () => {
-      setListening(false)
-      setInterim('')
-      const t = finalText.trim()
-      if (t) cbRef.current(t)
-    }
+    rec.onend = finish
+
     setError('')
     setListening(true)
     recRef.current = rec
-    rec.start()
+    sessionRef.current = session
+    try {
+      rec.start()
+    } catch (err) {
+      setError(explain(err?.name === 'NotAllowedError' ? 'not-allowed' : (err?.message || 'could not start')))
+      finish()
+    }
   }
 
-  const stop = () => recRef.current?.stop()
+  // Always ends listening right away, even if the phone never answers.
+  const stop = () => {
+    const rec = recRef.current
+    const session = sessionRef.current
+    try { rec?.stop() } catch { /* already gone */ }
+    setListening(false)
+    setInterim('')
+    // Give the phone a moment to hand over the last words, then close up.
+    setTimeout(() => {
+      if (session && !session.done) {
+        try { rec?.abort() } catch { /* already gone */ }
+        session.finish()
+      }
+    }, 1200)
+  }
 
   return { listening, interim, error, start, stop, clearError: () => setError('') }
 }
