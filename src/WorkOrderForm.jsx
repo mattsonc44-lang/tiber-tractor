@@ -240,6 +240,15 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
     } catch (e) { setMsg({ type: 'error', text: 'Not deleted: ' + e.message }) }
   }
 
+  // Cancel: throw away what's on screen (after asking, if anything was
+  // entered) and start a blank work order. Saved work orders are not touched.
+  const cancel = () => {
+    if (dirty && !confirm(wo.id
+      ? `Discard your changes to work order #${wo.wo_number}? The saved copy stays as it was.`
+      : 'Clear this work order? Everything entered will be lost.')) return
+    onNew()
+  }
+
   const startNew = () => {
     if (dirty && !confirm('This work order has unsaved changes. Start a new one anyway?')) return
     onNew()
@@ -459,6 +468,7 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
           {msg && <div className={`alert ${msg.type}`} style={{ padding: '7px 12px' }}>{msg.text}</div>}
           <div className="spacer" />
           {wo.id && <button className="btn danger" onClick={del}><TrashIcon /> Delete</button>}
+          <button className="btn" onClick={cancel} disabled={!dirty && !wo.id}><XIcon /> Cancel</button>
           <button className="btn" onClick={() => window.print()}><PrintIcon /> Print</button>
           <button className="btn primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : wo.id ? 'Save changes' : 'Save work order'}</button>
         </div>
