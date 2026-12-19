@@ -59,6 +59,20 @@ If this repository was already connected to a Netlify site for the Price Book, y
 - **iPhone/iPad:** open the site in Safari → Share → **Add to Home Screen**
 - **Android:** open it in Chrome → ⋮ menu → **Install app**
 
+## Price Book
+
+The Price Book is a tab in the app. Price changes, added parts, the change log
+and hidden drawers are saved to the shop database (table `pricebook_docs`), so
+every signed-in device sees the same prices. Each device also keeps a copy, so
+it works with no internet and syncs when the connection is back. The badge in
+the Price Book header shows "Saved to the shop database", "Syncing…" or
+"Offline · N changes waiting to sync".
+
+Anything a browser had saved locally before this change is uploaded the first
+time that browser opens the app. Where the database already has a change for
+the same part, the database's copy is kept. The old address
+`/tiber-pricebook.html` now opens the app's Price Book tab.
+
 ## About voice entry
 
 - The **Speak parts** and **Dictate** buttons work in **Chrome, Edge and Safari**. On iPhone they only work in **Safari**: Chrome on iPhone, links opened inside other apps (Messages, Gmail, Facebook) and often the home-screen app are refused by the iPhone. The app says which case it is.

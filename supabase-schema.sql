@@ -242,3 +242,33 @@ create policy "shop users write work orders" on public.work_orders
 grant select, insert, update, delete on public.customers, public.work_orders to authenticated;
 grant execute on function public.merge_customers(uuid, uuid) to authenticated;
 revoke execute on function public.merge_customers(uuid, uuid) from anon, public;
+
+-- ── Price Book ───────────────────────────────────────────────
+-- One row per saved price book item (price changes, added parts, change
+-- history, hidden drawers). The app keeps a copy on each device and syncs.
+create table if not exists public.pricebook_docs (
+  collection text not null,
+  id text not null,
+  data jsonb,
+  deleted boolean not null default false,
+  updated_at timestamptz not null default clock_timestamp(),
+  updated_by uuid default auth.uid() references auth.users(id) on delete set null,
+  primary key (collection, id)
+);
+create index if not exists pricebook_docs_updated_at on public.pricebook_docs (updated_at);
+
+create or replace function public.pricebook_touch() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  new.updated_at := clock_timestamp();
+  new.updated_by := coalesce(auth.uid(), new.updated_by);
+  return new;
+end $$;
+drop trigger if exists pricebook_touch on public.pricebook_docs;
+create trigger pricebook_touch before insert or update on public.pricebook_docs
+  for each row execute function public.pricebook_touch();
+
+alter table public.pricebook_docs enable row level security;
+drop policy if exists "staff full access" on public.pricebook_docs;
+create policy "staff full access" on public.pricebook_docs
+  for all to authenticated using (true) with check (true);

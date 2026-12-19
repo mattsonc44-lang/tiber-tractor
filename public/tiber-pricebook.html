@@ -83,6 +83,9 @@
   }
   .local-badge svg{ flex:none; }
   .local-badge.offline{ background:var(--bad-soft); color:var(--bad); }
+  .local-badge.synced{ background:#e7f4ec; color:#1f7a45; border-color:#cfe9d9; }
+  .local-badge.synced.waiting{ background:var(--warn-soft); color:var(--warn); border-color:var(--warn-soft); }
+  .local-badge.synced.offline{ background:var(--bad-soft); color:var(--bad); border-color:var(--bad-soft); }
   .btn{
     display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line-strong);
     background:var(--panel); color:var(--ink); padding:8px 13px; border-radius:8px;
@@ -485,6 +488,11 @@ const PARTS_RAW = [[1,"120-1 TUBE CLAMPS DRW 18","75040-2","1/4","EA",0.95,"120-
 const CATS_RAW = [["120-1 TUBE CLAMPS DRW 18",8],["143-1 COTTER PINS DRW 25",19],["162-1 GROMMETS DRW 17",12],["169-1 GREASE FTGS DRW 30",11],["172-1 METRIC DRW 31",9],["200-1 PUSH CONN DRAWER 4",30],["200-2 DRAWER 3",1],["230-1 RUBBER AIR FTGS DRW 5",8],["24 COMP",0],["289-1 FUSES DRW 20",22],["322-1 SET SCREWS & SPRINGS DRW",21],["323-1 SET SCREWS DRW 27",24],["348-1 FENDER WASHERS DRW 16",12],["398-1 NYLON AIR FTGS DRW 1",4],["4 ROW",0],["72 BIN",0],["A & I HUBS SPKTS PULLEYS",79],["A & I MACH BUSH",49],["A & I SPRKTS & PULLEYS",67],["AP AIR 1",192],["AP AIR 2",6],["BAT DRAWER 3",15],["BAT DRAWER 4",15],["BAT DRW 1",12],["BAT DRW 2",24],["BATTERIES",25],["BATTERY LUGS",3],["ELBOWS & CONN DRW 2",22],["ELECTRICAL CONNECTORS DRW 19",24],["EXTRA FITTINGS",3],["FLEXZILL & OILSAFE",4],["GATES 1",67],["GATES 2",72],["GATES 3",51],["GATES 4",1],["GATES 5",48],["GATES 6",36],["GATES 7 A",22],["GATES 7",43],["GATES 8",18],["GATES 9",25],["GRADEMASTER",27],["HALF MOON KEYS DRW 26",24],["HOSE CONN SPR CONN DRW 6",6],["INTERNAL SNAP RINGS",23],["JARI PG 1",107],["JARI PG 2",48],["JIC PLUGS & CAPS DRW 12",0],["KIT # 3459",11],["L & M PG 1",1],["L & M PG 2",100],["L & M PG 3",100],["L & M PG 4",100],["L & M PG 5",6],["LUCAS A & I",31],["M BUSH SNAP RINGS",107],["MACH  BUSHINGS",51],["METRIC FINE 10 & 12 MM",20],["METRIC FINE 24 SMALL",16],["METRIC FLANGE HEAD BOLTS DRW 24",29],["MISC BRASS 1 DRW 8",6],["MISC BRASS 2 DRW 9",24],["MISC BRASS 3 DRW 10",22],["MISC TRUCK DRW 11",7],["NAPA FILTERS PG 1",160],["NAPA FILTERS PG 2",29],["O RINGS",96],["PAN HEAD METRIC DRW 23",30],["PARKER DRW 32",13],["PLASTIC 1",16],["PLASTIC 10",83],["PLASTIC 11",12],["PLASTIC 2",82],["PLASTIC 3",83],["PLASTIC 4",55],["PLASTIC 5",77],["PLASTIC 6",28],["PLASTIC 7",50],["PLASTIC 8",30],["PLASTIC 9",34],["R O A",0],["ROLL PINS DRW 29",2],["ROLLER CHAIN",3],["SHOP CHARGES1",20],["SPIRAL HOSE WRAP DRW 21",6],["SQ HD SET SCREW DRW 28",23],["STD METRIC",59],["TRAILER PARTS PG 1 DRW 34",1],["TRAILER PARTS PG 2 DRW 35",1],["TRAILER PARTS PG 3 DRW36",3],["TRUCK FTGS DRW 7",11]];
 </script>
 <script>
+// Opened on its own (not inside the work order app): go to the app's
+// Price Book tab, which saves to the shop database.
+if (window.top === window && /^https?:$/.test(location.protocol) && !/[?&]standalone\b/.test(location.search)) {
+  location.replace('/#pricebook');
+}
 (function(){
 "use strict";
 
@@ -784,7 +792,39 @@ function goLocalOnly(){
   startDb(local);
   showLocalBadge(local._lsOk);
 }
-if (window.claude && window.claude.use){
+// Inside the work order app: use its database connection, which keeps a copy
+// on this device and syncs to the shop database.
+function appDb(){
+  try{ if (window.parent !== window && window.parent.tiberPriceBookDb) return window.parent.tiberPriceBookDb; }catch(e){}
+  return null;
+}
+function showSyncBadge(d){
+  var group = document.getElementById('local-tools');
+  var b = document.getElementById('local-badge');
+  var t = document.getElementById('local-badge-text');
+  if (!group || !b) return;
+  b.classList.add('synced');
+  b.title = 'Price book changes are saved to the shop database and show up on every device.';
+  function paint(s){
+    b.classList.remove('offline', 'waiting');
+    var online = s.online && navigator.onLine;
+    if (s.error){ b.classList.add('offline'); t.textContent = 'Sync problem — tap to retry'; b.title = s.error; return; }
+    if (!online){ b.classList.add('waiting'); t.textContent = s.pending ? 'Offline · ' + s.pending + ' change' + (s.pending===1?'':'s') + ' waiting to sync' : 'Offline · saved on this device'; return; }
+    if (s.pending || s.syncing){ t.textContent = 'Syncing…'; return; }
+    t.textContent = 'Saved to the shop database';
+  }
+  paint(d._status());
+  var unsub = d._onStatus(paint);
+  window.addEventListener('pagehide', function(){ unsub(); });
+  b.style.cursor = 'pointer';
+  b.addEventListener('click', function(){ d._syncNow(); });
+  group.classList.add('show');
+}
+var fromApp = appDb();
+if (fromApp){
+  startDb(fromApp);
+  showSyncBadge(fromApp);
+} else if (window.claude && window.claude.use){
   window.claude.use('db').then(function(d){
     if (d){ startDb(d); } else { goLocalOnly(); }
   });

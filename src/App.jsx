@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, isConfigured } from './supabase.js'
 import * as store from './store.js'
+import { initPriceBook, pendingCount as priceBookPending } from './pricebook.js'
 import WorkOrderForm from './WorkOrderForm.jsx'
 import SearchView from './SearchView.jsx'
 import CustomersView from './CustomersView.jsx'
@@ -89,10 +90,11 @@ const LAST_USER = 'tiber_last_user'
 
 export default function App() {
   const [session, setSession] = useState(undefined)
-  const [tab, setTab] = useState('new')
+  // A link to /#pricebook (or the old price book address) opens the Price Book tab.
+  const [tab, setTab] = useState(() => (location.hash === '#pricebook' ? 'prices' : 'new'))
   // The price book is its own page, shown inside this tab. It loads the first
   // time the tab is opened and then stays loaded, so nothing typed is lost.
-  const [priceBookOpened, setPriceBookOpened] = useState(false)
+  const [priceBookOpened, setPriceBookOpened] = useState(() => location.hash === '#pricebook')
   const [headerH, setHeaderH] = useState(0)
   const headerObs = useRef(null)
   const headerRef = useCallback((el) => {
@@ -127,6 +129,7 @@ export default function App() {
     if (!session) return
     if (session.user?.email) localStorage.setItem(LAST_USER, session.user.email)
     store.initStore()
+    initPriceBook()
   }, [session])
   store.useStore()
 
@@ -136,7 +139,7 @@ export default function App() {
   if (!store.status.ready) return <div className="empty">Loading…</div>
 
   const signOut = () => {
-    const n = store.pendingCount()
+    const n = store.pendingCount() + priceBookPending()
     if (n && !confirm(`${n} change${n === 1 ? ' has' : 's have'} not synced yet. They stay saved on this device and sync after the next sign-in. Sign out anyway?`)) return
     localStorage.removeItem(LAST_USER)
     supabase.auth.signOut()
