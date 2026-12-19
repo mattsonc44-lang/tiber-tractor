@@ -2,6 +2,13 @@ import { useMemo, useState } from 'react'
 import * as store from './store.js'
 import { searchCustomers } from './customers.js'
 import { customerLabel, money, fmtDate, woTotals } from './util.js'
+
+// "2015 John Deere 8320R · Tractor": what was worked on, for the history list.
+const machineName = (o) => {
+  const name = [o.year, o.make, o.model].filter(Boolean).join(' ')
+  const type = o.type_of_machine && !name.toLowerCase().includes(String(o.type_of_machine).toLowerCase()) ? o.type_of_machine : ''
+  return [name, type].filter(Boolean).join(' · ')
+}
 import CustomerModal from './CustomerModal.jsx'
 import CustomerPicker from './CustomerPicker.jsx'
 import Modal from './Modal.jsx'
@@ -43,8 +50,11 @@ function CustomerDetail({ customer, onClose, onEdit, onOpen, onMerged }) {
               <tr key={o.id} className="click" onClick={() => onOpen(o.id)}>
                 <td className="wo">{o.wo_number ? `#${o.wo_number}` : <span className="badge open">Pending</span>}</td>
                 <td>
-                  <div>{[o.make, o.model].filter(Boolean).join(' ')}{o.serial_no ? ` · SN ${o.serial_no}` : ''}</div>
-                  <div className="small muted">{fmtDate(o.received_date)} — {(o.work_done || '').slice(0, 80)}</div>
+                  <div className="hist-machine">{machineName(o) || <span className="muted">Machine not entered</span>}</div>
+                  <div className="small muted">
+                    {[fmtDate(o.received_date), o.serial_no && `SN ${o.serial_no}`, o.hours_or_mileage && `${o.hours_or_mileage} hrs/mi`].filter(Boolean).join(' · ')}
+                  </div>
+                  {o.work_done && <div className="small hist-work">{o.work_done.replace(/\s+/g, ' ').slice(0, 110)}{o.work_done.length > 110 ? '…' : ''}</div>}
                 </td>
                 <td className="num">{money(woTotals(o).due)}</td>
               </tr>

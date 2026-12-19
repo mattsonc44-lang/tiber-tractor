@@ -296,3 +296,7 @@ mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; 
 
 /* Price Book tab: the price book page fills the space under the header. */
 .pricebook-frame { width: 100%; border: 0; background: #fff; }
+
+/* Customer service history: the machine worked on leads each line. */
+.hist-machine { font-weight: 600; color: var(--ink); }
+.hist-work { color: var(--ink-2); margin-top: 2px; }
