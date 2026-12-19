@@ -198,6 +198,24 @@ end;
 $$;
 
 
+-- The number the next saved work order will get (shown on a new, unsaved
+-- work order). To start numbering somewhere else, e.g. to continue from the
+-- paper books:  alter table public.work_orders alter column wo_number restart with 5000;
+create or replace function public.next_wo_number()
+returns bigint
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case when s.is_called then s.last_value + 1 else s.last_value end
+  from public.work_orders_wo_number_seq s;
+$$;
+
+revoke execute on function public.next_wo_number() from anon, public;
+grant execute on function public.next_wo_number() to authenticated;
+
+
 -- ── Row-level security ───────────────────────────────────────
 
 alter table public.customers   enable row level security;

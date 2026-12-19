@@ -47,6 +47,12 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
   const [flashKey, setFlashKey] = useState(null)
   const [heardPart, setHeardPart] = useState([])
   const savedSnap = useRef(snapshot(blank()))
+  // The number this work order will get when saved (new work orders only).
+  const [nextNumber, setNextNumber] = useState(null)
+  useEffect(() => {
+    if (id) return
+    supabase.rpc('next_wo_number').then(({ data }) => { if (data) setNextNumber(data) })
+  }, [id])
 
   const set = (k) => (e) => setWo((w) => ({ ...w, [k]: e.target.value }))
 
@@ -303,7 +309,10 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
       <div className="screen-only">
         <div className="page-head">
           <div>
-            <h1 className="page-title">{wo.wo_number ? `Work Order #${wo.wo_number}` : 'New Work Order'}</h1>
+            <h1 className="page-title">
+              {wo.wo_number ? `Work Order #${wo.wo_number}` : nextNumber ? `Work Order #${nextNumber}` : 'New Work Order'}
+              {!wo.id && <span className="badge open" style={{ marginLeft: 10, verticalAlign: 'middle' }}>New</span>}
+            </h1>
             <div className="page-sub">{dirty ? 'Unsaved changes' : wo.id ? 'All changes saved' : 'Fill in the work order below'}</div>
           </div>
           <div className="row">
@@ -516,7 +525,7 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
         </div>
       </div>
 
-      {active && <PrintSheet wo={wo} totals={totals} />}
+      {active && <PrintSheet wo={wo} totals={totals} nextNumber={nextNumber} />}
 
       {editCustomer && customer && (
         <CustomerModal

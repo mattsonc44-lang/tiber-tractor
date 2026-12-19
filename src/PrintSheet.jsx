@@ -1,7 +1,7 @@
 import { money, num, fmtDate } from './util.js'
 
 // Printable copy laid out like the paper Tiber Tractor work order.
-export default function PrintSheet({ wo, totals }) {
+export default function PrintSheet({ wo, totals, nextNumber }) {
   const parts = wo.parts.filter((p) => p.part_no || p.description || num(p.price))
   const outside = wo.outside_work.filter((o) => o.description || num(o.amount))
   const rows = Math.max(parts.length, 22)
@@ -15,7 +15,7 @@ export default function PrintSheet({ wo, totals }) {
         <div>CHESTER, MT 59522 · PHONE 406.759.5188</div>
       </div>
       <div className="ps-wo">
-        <span>Work Order {wo.wo_number ? `#${wo.wo_number}` : '(not saved)'}</span>
+        <span style={{ fontSize: 14, fontWeight: 700 }}>Work Order {wo.wo_number ? `#${wo.wo_number}` : nextNumber ? `#${nextNumber} (not yet saved)` : '(not saved)'}</span>
         <span>{fmtDate(wo.received_date)}</span>
       </div>
       <div className="ps-grid">
