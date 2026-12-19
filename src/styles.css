@@ -187,6 +187,12 @@ textarea.input { resize: vertical; line-height: 1.5; }
 
 /* ── Customer picker ──────────────────────────────── */
 .picker { position: relative; }
+.picker-row { display: flex; gap: 8px; }
+.picker-search { position: relative; flex: 1; min-width: 0; }
+.picker-search .input { padding-left: 36px; }
+.picker-glass { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--ink-3); pointer-events: none; display: flex; }
+.picker-glass svg { width: 18px; height: 18px; }
+@media (max-width: 480px) { .picker-row { flex-direction: column; } }
 .picker-menu {
   position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30;
   background: #fff; border: 1px solid var(--line); border-radius: 10px;

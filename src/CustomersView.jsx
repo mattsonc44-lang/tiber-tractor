@@ -65,7 +65,7 @@ function CustomerDetail({ customer, onClose, onEdit, onOpen, onMerged }) {
       ) : (
         <>
           <div className="small muted">If the same customer was entered twice, pick the duplicate here. Its work orders move to this customer.</div>
-          <CustomerPicker onPick={(c) => (c.id === customer.id ? setErr('That is this same customer.') : setMerging(c))} />
+          <CustomerPicker allowAdd={false} onPick={(c) => (c.id === customer.id ? setErr('That is this same customer.') : setMerging(c))} />
         </>
       )}
     </Modal>

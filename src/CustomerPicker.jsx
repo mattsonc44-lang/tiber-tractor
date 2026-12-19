@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { searchCustomers } from './customers.js'
 import { customerLabel } from './util.js'
 import CustomerModal from './CustomerModal.jsx'
-import { PlusIcon } from './icons.jsx'
+import { PlusIcon, SearchIcon } from './icons.jsx'
 
-// Type-ahead over the customer list, with "Add new customer" at the bottom.
-export default function CustomerPicker({ onPick, autoFocus }) {
+// Type-ahead over the customer list. Nothing shows until you type; matches
+// narrow with each letter, with "Add new customer" at the bottom.
+export default function CustomerPicker({ onPick, autoFocus, allowAdd = true }) {
   const [term, setTerm] = useState('')
   const [open, setOpen] = useState(false)
   const [results, setResults] = useState([])
@@ -13,8 +14,11 @@ export default function CustomerPicker({ onPick, autoFocus }) {
   const [adding, setAdding] = useState(null)
   const seq = useRef(0)
 
+  const typed = term.trim().length > 0
+  const show = open && typed
+
   useEffect(() => {
-    if (!open) return
+    if (!typed) { ++seq.current; setResults([]); return }
     const my = ++seq.current
     const t = setTimeout(async () => {
       try {
@@ -23,7 +27,7 @@ export default function CustomerPicker({ onPick, autoFocus }) {
       } catch { /* network hiccup: keep the old list */ }
     }, 160)
     return () => clearTimeout(t)
-  }, [term, open])
+  }, [term, typed])
 
   const pick = (c) => { onPick(c); setTerm(''); setOpen(false) }
 
@@ -35,13 +39,13 @@ export default function CustomerPicker({ onPick, autoFocus }) {
     setOpen(false)
   }
 
-  const items = [...results, { _add: true }]
+  const items = allowAdd ? [...results, { _add: true }] : results
 
   const onKey = (e) => {
-    if (!open && e.key === 'ArrowDown') { setOpen(true); return }
+    if (!show) return
     if (e.key === 'ArrowDown') { e.preventDefault(); setHi((h) => Math.min(h + 1, items.length - 1)) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)) }
-    else if (e.key === 'Enter' && open) {
+    else if (e.key === 'Enter') {
       e.preventDefault()
       const it = items[hi]
       it?._add ? startAdd() : it && pick(it)
@@ -50,9 +54,12 @@ export default function CustomerPicker({ onPick, autoFocus }) {
 
   return (
     <div className="picker">
+      <div className="picker-row">
+      <div className="picker-search">
+      <span className="picker-glass" aria-hidden="true"><SearchIcon /></span>
       <input
         className="input"
-        placeholder="Start typing a customer, company or phone…"
+        placeholder="Search customers by name, company or phone…"
         value={term}
         autoFocus={autoFocus}
         onChange={(e) => { setTerm(e.target.value); setOpen(true) }}
@@ -60,8 +67,12 @@ export default function CustomerPicker({ onPick, autoFocus }) {
         onBlur={() => setTimeout(() => setOpen(false), 180)}
         onKeyDown={onKey}
         autoComplete="off"
+        aria-label="Search customers"
       />
-      {open && (
+      </div>
+      {allowAdd && <button type="button" className="btn" onClick={() => setAdding({})}><PlusIcon /> New customer</button>}
+      </div>
+      {show && (
         <div className="picker-menu">
           {results.map((c, i) => (
             <button type="button" key={c.id} className={`picker-item ${i === hi ? 'hi' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>
@@ -70,9 +81,9 @@ export default function CustomerPicker({ onPick, autoFocus }) {
             </button>
           ))}
           {term && !results.length && <div className="picker-item pi-sub">No customers match “{term}”.</div>}
-          <button type="button" className={`picker-item add ${hi === items.length - 1 ? 'hi' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={startAdd}>
+          {allowAdd && <button type="button" className={`picker-item add ${hi === items.length - 1 ? 'hi' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={startAdd}>
             <span className="row" style={{ gap: 6 }}><PlusIcon style={{ width: 16 }} /> Add new customer{term ? ` “${term}”` : ''}</span>
-          </button>
+          </button>}
         </div>
       )}
       {adding && (
