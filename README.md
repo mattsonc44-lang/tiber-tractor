@@ -10,7 +10,7 @@ An entry system that matches the paper Tiber Tractor work order. You can:
   - Prices can be said any natural way: "24.50", "twenty-four fifty", "24 dollars and 50 cents", "$18".
 
   Each line appears as soon as you say "new line". The last one appears when you tap stop. The note above the parts shows exactly what was heard; every box can still be edited.
-- **Work done**: type it, or tap **Dictate** and talk. Each dictation adds a new sentence.
+- **Work done**: type it, or tap **Dictate** once and keep talking until you tap stop. Say **"new line"** to start the next item on its own line, or **"skip a line"** (or "new paragraph") to leave a blank line between items. Each line gets a capital letter and a period automatically.
 - **Outside work, diagnostic tool fee and total service.** Total parts and total due work themselves out.
 - **Print** a copy laid out like the paper form.
 - **Search Records** by everything, customer, part, work done or machine/serial. Every word you type must match, in any order.

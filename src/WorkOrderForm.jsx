@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, must } from './supabase.js'
 import { useDictation, speechSupported } from './speech.js'
 import { parsePartSpeech, splitSpokenParts } from './partParser.js'
+import { startWork, addWork, endWork } from './workDictation.js'
 import { money, num, todayISO, customerLabel } from './util.js'
 import CustomerPicker from './CustomerPicker.jsx'
 import CustomerModal from './CustomerModal.jsx'
@@ -180,14 +181,32 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
   const startParts = () => { spokenBuf.current = ''; setHeardPart([]); partDict.start() }
 
   // ── Work done dictation ────────────────────────────────
-  const workDict = useDictation((text) => {
-    const t = text.trim()
-    setWo((w) => {
-      const cur = w.work_done.replace(/\s+$/, '')
-      const sentence = t[0].toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.')
-      return { ...w, work_done: cur ? `${cur}\n${sentence}` : sentence }
-    })
-  })
+  // Tap Dictate once and keep talking; "new line" starts a new line and
+  // "skip a line" leaves a blank line (see workDictation.js).
+  const workSpeech = useRef(null) // { text, st } while dictating
+  const workDict = useDictation(
+    () => {
+      const ws = workSpeech.current
+      if (!ws) return
+      const text = endWork(ws.text, ws.st)
+      workSpeech.current = null
+      setWo((w) => ({ ...w, work_done: text }))
+    },
+    {
+      continuous: true,
+      onChunk: (chunk) => {
+        const ws = workSpeech.current
+        if (!ws) return
+        const r = addWork(ws.text, chunk, ws.st)
+        workSpeech.current = r
+        setWo((w) => ({ ...w, work_done: r.text }))
+      },
+    },
+  )
+  const startWorkDictation = () => {
+    workSpeech.current = { text: wo.work_done, st: startWork(wo.work_done) }
+    workDict.start()
+  }
 
   // ── Outside work ────────────────────────────────────────
   const setOutside = (k, field) => (e) =>
@@ -438,11 +457,11 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
             <section className="card">
               <div className="card-head">
                 <h2 className="card-title">Work Done</h2>
-                {speechSupported && <MicButton dict={workDict} label="Dictate" small />}
+                {speechSupported && <MicButton dict={{ ...workDict, start: startWorkDictation }} label="Dictate" small />}
               </div>
               <div className="card-pad stack" style={{ gap: 10, paddingTop: 12 }}>
                 {workDict.error && <div className="alert error">{workDict.error}</div>}
-                {workDict.listening && <div className="heard">{workDict.interim || 'Listening… describe the work done.'}</div>}
+                {workDict.listening && <div className="heard">{workDict.interim || <>Listening… say <b>“new line”</b> to start a new line, or <b>“skip a line”</b> for a blank line between. Tap stop when done.</>}</div>}
                 <textarea className="input" rows={14} value={wo.work_done} onChange={set('work_done')}
                   placeholder="Describe the work done. Tap Dictate to speak it." />
               </div>
