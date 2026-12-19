@@ -14,6 +14,12 @@ const iosOtherBrowser = isIOS && typeof navigator !== 'undefined' &&
 const isHomeScreenApp = typeof window !== 'undefined' &&
   (window.navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches)
 
+// Once a phone refuses the speech service, remember it on this device so the
+// mic buttons go straight to the keyboard-microphone way of entering.
+const BLOCK_KEY = 'tiber_voice_blocked'
+export const voiceBlocked = () => { try { return localStorage.getItem(BLOCK_KEY) === '1' } catch { return false } }
+const setVoiceBlocked = (on) => { try { on ? localStorage.setItem(BLOCK_KEY, '1') : localStorage.removeItem(BLOCK_KEY) } catch { /* private mode */ } }
+
 const KEYBOARD_TIP = 'Or use the keyboard’s microphone key instead (it works everywhere).'
 
 // Plain-English reasons for the errors browsers report, with the raw code
@@ -31,7 +37,7 @@ function explainText(code) {
   }
   if (code === 'service-not-allowed') {
     if (isIOS && isHomeScreenApp) return 'iPhone doesn’t allow voice entry in the home-screen app. Open the site in Safari instead. ' + KEYBOARD_TIP
-    if (isIOS) return 'The iPhone refused voice entry. In Safari, voice entry runs through Siri, so Siri must be turned on: Settings → Siri (or Apple Intelligence & Siri) → turn on “Press Side Button for Siri” or “Listen for Siri”. Also check that Siri isn’t limited in Settings → Screen Time → Content & Privacy Restrictions, then close and reopen Safari. ' + KEYBOARD_TIP
+    if (isIOS) return 'This iPhone won’t let Safari listen. The mic buttons will use the keyboard’s microphone instead from now on. (If you change a setting later, use “Try phone voice again”.) Things that can cause this: Siri turned off in Settings → Siri, or Siri limited in Settings → Screen Time → Content & Privacy Restrictions.'
     return 'The microphone is allowed, but this browser’s speech service is turned off or not available. Try Chrome. ' + KEYBOARD_TIP
   }
   if (code === 'audio-capture') return 'No microphone was found, or another app is using it. Close other apps using the microphone and try again.'
@@ -44,7 +50,7 @@ function explainText(code) {
 // `interim` shows what is being heard while the user talks.
 // Options: continuous (keep listening across pauses until stopped) and
 // onChunk(text), called with each finished piece as it arrives.
-export function useDictation(onFinal, { continuous = false, onChunk } = {}) {
+export function useDictation(onFinal, { continuous = false, onChunk, onBlocked } = {}) {
   const [listening, setListening] = useState(false)
   const [interim, setInterim] = useState('')
   const [error, setError] = useState('')
@@ -54,10 +60,18 @@ export function useDictation(onFinal, { continuous = false, onChunk } = {}) {
   cbRef.current = onFinal
   const chunkRef = useRef(onChunk)
   chunkRef.current = onChunk
+  const blockedRef = useRef(onBlocked)
+  blockedRef.current = onBlocked
+  const [blocked, setBlocked] = useState(voiceBlocked)
 
   useEffect(() => () => { try { recRef.current?.abort() } catch { /* already gone */ } }, [])
 
   const start = () => {
+    if (voiceBlocked() && blockedRef.current) {
+      setError('')
+      blockedRef.current()
+      return
+    }
     if (!Recognition) {
       setError('Voice entry is not available in this browser. Use Chrome, Edge or Safari, or the microphone key on your phone keyboard.')
       return
@@ -100,6 +114,7 @@ export function useDictation(onFinal, { continuous = false, onChunk } = {}) {
     }
     rec.onerror = (e) => {
       if (e.error === 'aborted' || e.error === 'no-speech') return
+      if (e.error === 'service-not-allowed' && isIOS && !iosOtherBrowser) { setVoiceBlocked(true); setBlocked(true) }
       setError(explain(e.error))
       try { rec.abort() } catch { /* already gone */ }
       finish()
@@ -134,5 +149,8 @@ export function useDictation(onFinal, { continuous = false, onChunk } = {}) {
     }, 1200)
   }
 
-  return { listening, interim, error, start, stop, clearError: () => setError('') }
+  // Forget the refusal and try the phone's own voice entry again.
+  const retry = () => { setVoiceBlocked(false); setBlocked(false); start() }
+
+  return { listening, interim, error, blocked, start, stop, retry, clearError: () => setError('') }
 }

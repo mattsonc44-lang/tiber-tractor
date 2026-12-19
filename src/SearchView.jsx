@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import * as store from './store.js'
 import { useDictation, speechSupported } from './speech.js'
 import { money, fmtDate, words, woTotals } from './util.js'
@@ -51,7 +51,12 @@ export default function SearchView({ onOpen }) {
   const [term, setTerm] = useState('')
   const [field, setField] = useState('all')
   const [status, setStatus] = useState('')
-  const dict = useDictation((t) => setTerm(t.replace(/[.?!]$/, '')))
+  const inputRef = useRef(null)
+  const [kbTip, setKbTip] = useState(false)
+  const dict = useDictation((t) => setTerm(t.replace(/[.?!]$/, '')), {
+    // This phone refuses the speech service: use the keyboard's microphone.
+    onBlocked: () => { setKbTip(true); inputRef.current?.focus() },
+  })
   const ver = store.useStore()
 
   // Searches the work orders kept on this device, so it works offline.
@@ -81,7 +86,8 @@ export default function SearchView({ onOpen }) {
           <div className="grow" style={{ position: 'relative' }}>
             <span style={{ position: 'absolute', left: 11, top: 11, color: 'var(--ink-3)', width: 18, height: 18 }}><SearchIcon /></span>
             <input className="input" style={{ paddingLeft: 36 }} value={term} onChange={(e) => setTerm(e.target.value)}
-              placeholder={dict.listening ? (dict.interim || 'Listening…') : 'e.g. hydraulic pump, Hansen, RE504836, 1042'} autoFocus />
+              placeholder={dict.listening ? (dict.interim || 'Listening…') : 'e.g. hydraulic pump, Hansen, RE504836, 1042'} autoFocus
+              ref={inputRef} onBlur={() => setKbTip(false)} />
           </div>
           <select className="input" value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 'auto' }}>
             <option value="">Any status</option>
@@ -99,6 +105,7 @@ export default function SearchView({ onOpen }) {
           </div>
         </div>
         {dict.error && <div className="alert error">{dict.error}</div>}
+        {kbTip && !dict.error && <div className="heard">Tap the <b>microphone key on your keyboard</b> and say what to search for.</div>}
       </div>
 
 
