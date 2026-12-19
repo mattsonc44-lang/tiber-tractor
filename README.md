@@ -4,11 +4,12 @@ An entry system that matches the paper Tiber Tractor work order. You can:
 
 - **Pick the customer** from the customer list (type a few letters of the company, contact or phone number), or add a new one. Before adding, it warns you if the customer looks like one already on file (same phone number or a similar name).
 - **Fill in the machine.** Once a customer is picked, their machines from earlier work orders show up as buttons, so one tap fills in make, model, year, serial and motor number.
-- **Enter parts** by typing, or tap **Speak parts** once and read off as many parts as you like. Start each part with the word **"quantity"**: that starts a new line. Tap stop when done.
-  - "quantity 2, part number AR 12345, hydraulic filter, at 24.50 … quantity 1, oil filter, at 18.99 … quantity 4, part number RE 504836, spark plug, at 6.25"
+- **Enter parts** by typing, or tap **Speak parts** once and read off as many parts as you like. Say **"new line"** between parts (saying "quantity" at the start of each part also works). Tap stop when done.
+  - "2, part number AR 12345, hydraulic filter, at 24.50 — new line — 1 oil filter at 18.99 — new line — 4, part number RE 504836, spark plug, at 6.25"
   - Order for each part: quantity → "part number" and the number (optional) → what it is → "at" and the price (optional).
+  - Prices can be said any natural way: "24.50", "twenty-four fifty", "24 dollars and 50 cents", "$18".
 
-  Each line appears as soon as you say the next "quantity". The last one appears when you tap stop. Check them; every box can still be edited.
+  Each line appears as soon as you say "new line". The last one appears when you tap stop. The note above the parts shows exactly what was heard; every box can still be edited.
 - **Work done**: type it, or tap **Dictate** and talk. Each dictation adds a new sentence.
 - **Outside work, diagnostic tool fee and total service.** Total parts and total due work themselves out.
 - **Print** a copy laid out like the paper form.

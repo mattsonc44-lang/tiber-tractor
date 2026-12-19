@@ -151,9 +151,9 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
   }
 
   // Parts by voice: tap once and read off as many parts as you like.
-  // Saying "quantity" starts the next line, e.g.
-  //   "quantity 2 part number AR 12345 hydraulic filter at 24.50
-  //    quantity 1 oil filter at 18.99"
+  // Saying "new line" (or "quantity") starts the next line, e.g.
+  //   "2 part number AR 12345 hydraulic filter at 24.50 new line
+  //    1 oil filter at 18.99"
   const spokenBuf = useRef('')
   const addSpokenPart = (text) => {
     const p = parsePartSpeech(text)
@@ -399,7 +399,7 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
                 {(partDict.listening || heardPart.length > 0) && (
                   <div className="heard">
                     {partDict.listening
-                      ? (partDict.interim || <>Listening… start each part with <b>“quantity”</b>, e.g. “quantity 2, part number AR 12345, hydraulic filter, at 24.50 … quantity 1, oil filter, at 18.99”. Tap stop when done.</>)
+                      ? (partDict.interim || <>Listening… say <b>“new line”</b> between parts, e.g. “2, part number AR 12345, hydraulic filter, at 24.50 — <b>new line</b> — 1 oil filter at 18.99”. Tap stop when done.</>)
                       : <>Added {heardPart.length} line{heardPart.length === 1 ? '' : 's'}: {heardPart.map((h) => `“${h}”`).join(', ')}. Check them below.</>}
                   </div>
                 )}

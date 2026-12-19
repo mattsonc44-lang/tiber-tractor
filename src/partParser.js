@@ -23,21 +23,68 @@ function leadingQty(tokens) {
   return { qty: null, used: 0 }
 }
 
-function extractPrice(text) {
-  const patterns = [
-    // "... at $24.50 each", "for 24.50", "price 24", "$24.50"
-    /\s*(?:\b(?:at|for|price|priced at|cost|costs)\b\s*)?\$\s?(\d[\d,]*(?:\.\d{1,2})?)\s*(?:dollars?)?\s*(?:each|apiece|a piece)?\s*$/i,
-    /\s*\b(?:at|price|priced at|cost|costs)\b\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(?:dollars?)?\s*(?:each|apiece|a piece)?\s*$/i,
-    /\s*\b(?:at|for|price|priced at)\b\s*(\d[\d,]*)\s*dollars?\s*(?:and\s*)?(\d{1,2})\s*cents?\s*(?:each|apiece)?\s*$/i,
-    /\s*(?:\b(?:at|for|price|priced at)\b\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*dollars?\s*(?:and\s*(\d{1,2})\s*cents?)?\s*(?:each|apiece)?\s*$/i,
-  ]
-  for (const re of patterns) {
-    const m = text.match(re)
-    if (m) {
-      let price = Number(m[1].replace(/,/g, ''))
-      if (m[2]) price += Number(m[2]) / 100
-      return { price, rest: text.slice(0, m.index).trim() }
+// "twenty four fifty" → "24 50", "eighteen ninety nine" → "18 99",
+// "one hundred twenty" → "120". Used only on the words after the price
+// keyword, so descriptions like "four wheel drive" are left alone.
+const TEENS_TENS = { ...SMALL }
+delete TEENS_TENS.a; delete TEENS_TENS.an
+function wordsToNumbers(text) {
+  const out = []
+  let cur = null
+  const push = () => { if (cur !== null) { out.push(String(cur)); cur = null } }
+  for (const raw of text.split(' ')) {
+    const w = raw.toLowerCase().replace(/-/g, ' ')
+    if (w.includes(' ')) { // "twenty-four"
+      const [x, y] = w.split(' ')
+      if (x in TEENS_TENS && y in TEENS_TENS) { push(); cur = TEENS_TENS[x] + TEENS_TENS[y]; continue }
     }
+    if (w === 'hundred' && cur !== null) { cur *= 100; continue }
+    if (w === 'thousand' && cur !== null) { cur *= 1000; continue }
+    if (w in TEENS_TENS) {
+      const n = TEENS_TENS[w]
+      // "twenty" + "four" joins; "twenty four" + "fifty" starts a new number.
+      if (cur !== null && n < 10 && cur % 10 === 0 && cur % 100 !== 0 && cur >= 20) { cur += n; continue }
+      if (cur !== null && cur >= 100 && cur % 100 === 0 && n < 100) { cur += n; continue }
+      push(); cur = n; continue
+    }
+    if (w === 'and' && cur !== null && cur >= 100) continue
+    push(); out.push(raw)
+  }
+  push()
+  return out.join(' ')
+}
+
+// Reads a price from the words after "at" / "for" / "price" etc.
+// Accepts: "$24.50", "24.50", "24:50", "24 50", "24 point 50",
+// "24 dollars 50 cents", "24 dollars", "24", plus "each" / "apiece".
+function readMoney(tail) {
+  let t = wordsToNumbers(tail.trim())
+    .replace(/\b(?:each|apiece|a piece|per|ea)\b\.?/gi, ' ')
+    .replace(/\$/g, ' ').replace(/\s+/g, ' ').trim()
+  let m
+  if ((m = t.match(/^(\d[\d,]*)\s*dollars?\s*(?:and\s*)?(\d{1,2})\s*cents?$/i))) return Number(m[1].replace(/,/g, '')) + Number(m[2]) / 100
+  if ((m = t.match(/^(\d[\d,]*)\s*(?:\.|:|point)\s*(\d{1,2})\s*(?:dollars?)?$/i))) return Number(m[1].replace(/,/g, '')) + Number(m[2].padEnd(2, '0')) / 100
+  if ((m = t.match(/^(\d[\d,]*)\s+(\d{2})$/))) return Number(m[1].replace(/,/g, '')) + Number(m[2]) / 100
+  if ((m = t.match(/^(\d[\d,]*(?:\.\d{1,2})?)\s*(?:dollars?|bucks?)?$/i))) return Number(m[1].replace(/,/g, ''))
+  if ((m = t.match(/^(\d+)\s*cents?$/i))) return Number(m[1]) / 100
+  return null
+}
+
+const PRICE_WORD = /(?:^|\s)(?:at|for|price|priced at|priced|cost|costs|add|@)(?=\s|\$|\d)/gi
+
+function extractPrice(text) {
+  // Use the last price word that is followed by something that reads as money.
+  const hits = [...text.matchAll(PRICE_WORD)].reverse()
+  for (const h of hits) {
+    const price = readMoney(text.slice(h.index + h[0].length))
+    if (price !== null) return { price, rest: text.slice(0, h.index).trim() }
+  }
+  // No price word: a "$" amount, a "dollars" amount or a number with cents
+  // at the very end still counts ("oil filter $18.99", "belt 32 dollars").
+  const m = text.match(/\s(\$\s?\d[\d,]*(?:[.:]\d{1,2})?|\d[\d,]*[.:]\d{2}|\d[\d,]*(?:\.\d{1,2})?\s*dollars?(?:\s*(?:and\s*)?\d{1,2}\s*cents?)?)(?:\s*(?:each|apiece|a piece|ea))?$/i)
+  if (m) {
+    const price = readMoney(m[1])
+    if (price !== null) return { price, rest: text.slice(0, m.index).trim() }
   }
   return { price: null, rest: text }
 }
@@ -45,12 +92,13 @@ function extractPrice(text) {
 const isPartToken = (t) =>
   /\d/.test(t) || /^[a-z]{1,2}$/i.test(t) || t.toLowerCase() in DIGIT_WORDS || /^[-./]$/.test(t)
 
-// The word that starts a new parts line when several parts are spoken in a
-// row: "quantity" (also "qty" / "Q T Y").
-const LINE_WORD = /\b(?:quantity|quantities|qty|q\.? ?t\.? ?y)\b\.?:?/i
+// What starts a new parts line when several parts are spoken in a row:
+// "new line" (or "next line" / "next part", or a line break the phone
+// typed), and also the word "quantity" / "qty".
+const LINE_WORD = /\bnew\s?line\b\.?|\bnext\s(?:line|part|item)\b\.?|\n+|\b(?:quantity|quantities|qty|q\.? ?t\.? ?y)\b\.?:?/i
 
 // Splits running speech into finished parts lines. Everything up to the
-// last "quantity" is complete; what follows it may still be being spoken,
+// last line word is complete; what follows it may still be being spoken,
 // so it comes back as `rest`.
 export function splitSpokenParts(text) {
   const pieces = String(text || '').split(new RegExp(LINE_WORD.source, 'ig'))
@@ -60,6 +108,7 @@ export function splitSpokenParts(text) {
 
 export function parsePartSpeech(raw) {
   let text = String(raw || '').trim().replace(/\s+/g, ' ')
+    .replace(/(\d):(\d{2})\b/g, '$1.$2')
     .replace(/(?<!\d),|,(?!\d{3}\b)/g, ' ').replace(/[:;]/g, ' ').replace(/\s+/g, ' ')
     .replace(/^[\s.-]+/, '').replace(/[\s!?]+$/, '').replace(/\.$/, '').trim()
   if (!text) return null
