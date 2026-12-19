@@ -45,8 +45,23 @@ function extractPrice(text) {
 const isPartToken = (t) =>
   /\d/.test(t) || /^[a-z]{1,2}$/i.test(t) || t.toLowerCase() in DIGIT_WORDS || /^[-./]$/.test(t)
 
+// The word that starts a new parts line when several parts are spoken in a
+// row: "quantity" (also "qty" / "Q T Y").
+const LINE_WORD = /\b(?:quantity|quantities|qty|q\.? ?t\.? ?y)\b\.?:?/i
+
+// Splits running speech into finished parts lines. Everything up to the
+// last "quantity" is complete; what follows it may still be being spoken,
+// so it comes back as `rest`.
+export function splitSpokenParts(text) {
+  const pieces = String(text || '').split(new RegExp(LINE_WORD.source, 'ig'))
+  const rest = pieces.pop() || ''
+  return { complete: pieces.map((p) => p.trim()).filter(Boolean), rest }
+}
+
 export function parsePartSpeech(raw) {
   let text = String(raw || '').trim().replace(/\s+/g, ' ')
+    .replace(/(?<!\d),|,(?!\d{3}\b)/g, ' ').replace(/[:;]/g, ' ').replace(/\s+/g, ' ')
+    .replace(/^[\s.-]+/, '').replace(/[\s!?]+$/, '').replace(/\.$/, '').trim()
   if (!text) return null
 
   const { price, rest } = extractPrice(text)

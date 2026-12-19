@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, must } from './supabase.js'
 import { useDictation, speechSupported } from './speech.js'
-import { parsePartSpeech } from './partParser.js'
+import { parsePartSpeech, splitSpokenParts } from './partParser.js'
 import { money, num, todayISO, customerLabel } from './util.js'
 import CustomerPicker from './CustomerPicker.jsx'
 import CustomerModal from './CustomerModal.jsx'
@@ -44,7 +44,7 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
   const [msg, setMsg] = useState(null)
   const [editCustomer, setEditCustomer] = useState(false)
   const [flashKey, setFlashKey] = useState(null)
-  const [heardPart, setHeardPart] = useState('')
+  const [heardPart, setHeardPart] = useState([])
   const savedSnap = useRef(snapshot(blank()))
 
   const set = (k) => (e) => setWo((w) => ({ ...w, [k]: e.target.value }))
@@ -150,11 +150,34 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
     })
   }
 
-  const partDict = useDictation((text) => {
-    setHeardPart(text)
+  // Parts by voice: tap once and read off as many parts as you like.
+  // Saying "quantity" starts the next line, e.g.
+  //   "quantity 2 part number AR 12345 hydraulic filter at 24.50
+  //    quantity 1 oil filter at 18.99"
+  const spokenBuf = useRef('')
+  const addSpokenPart = (text) => {
     const p = parsePartSpeech(text)
-    if (p) addPart({ ...p, qty: String(p.qty), price: p.price === '' ? '' : String(p.price) })
-  })
+    if (!p || (!p.description && !p.part_no && p.price === '')) return
+    addPart({ ...p, qty: String(p.qty), price: p.price === '' ? '' : String(p.price) })
+    setHeardPart((h) => [...h, text])
+  }
+  const partDict = useDictation(
+    () => {
+      // Listening stopped: whatever came after the last "quantity" is a line too.
+      const last = spokenBuf.current.trim()
+      spokenBuf.current = ''
+      if (last) addSpokenPart(last)
+    },
+    {
+      continuous: true,
+      onChunk: (chunk) => {
+        const { complete, rest } = splitSpokenParts(spokenBuf.current + ' ' + chunk)
+        complete.forEach(addSpokenPart)
+        spokenBuf.current = rest
+      },
+    },
+  )
+  const startParts = () => { spokenBuf.current = ''; setHeardPart([]); partDict.start() }
 
   // ── Work done dictation ────────────────────────────────
   const workDict = useDictation((text) => {
@@ -367,17 +390,17 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
               <div className="card-head">
                 <h2 className="card-title">Parts</h2>
                 <div className="row" style={{ gap: 6 }}>
-                  {speechSupported && <MicButton dict={partDict} label="Speak a part" small />}
+                  {speechSupported && <MicButton dict={{ ...partDict, start: startParts }} label="Speak parts" small />}
                   <button className="btn sm" onClick={() => setWo((w) => ({ ...w, parts: [...w.parts, newPart()] }))}><PlusIcon /> Line</button>
                 </div>
               </div>
               <div className="card-pad stack" style={{ gap: 10, paddingTop: 8 }}>
                 {partDict.error && <div className="alert error">{partDict.error}</div>}
-                {(partDict.listening || heardPart) && (
+                {(partDict.listening || heardPart.length > 0) && (
                   <div className="heard">
                     {partDict.listening
-                      ? (partDict.interim || 'Listening… say e.g. “2, part number AR 12345, hydraulic filter, at 24.50”')
-                      : <>Heard: “{heardPart}” — check the line below.</>}
+                      ? (partDict.interim || <>Listening… start each part with <b>“quantity”</b>, e.g. “quantity 2, part number AR 12345, hydraulic filter, at 24.50 … quantity 1, oil filter, at 18.99”. Tap stop when done.</>)
+                      : <>Added {heardPart.length} line{heardPart.length === 1 ? '' : 's'}: {heardPart.map((h) => `“${h}”`).join(', ')}. Check them below.</>}
                   </div>
                 )}
                 <table className="parts-table">

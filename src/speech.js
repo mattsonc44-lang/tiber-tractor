@@ -7,13 +7,17 @@ export const speechSupported = !!Recognition
 
 // One dictation session at a time. onFinal(text) gets the finished phrase;
 // `interim` shows what is being heard while the user talks.
-export function useDictation(onFinal) {
+// Options: continuous (keep listening across pauses until stopped) and
+// onChunk(text), called with each finished piece as it arrives.
+export function useDictation(onFinal, { continuous = false, onChunk } = {}) {
   const [listening, setListening] = useState(false)
   const [interim, setInterim] = useState('')
   const [error, setError] = useState('')
   const recRef = useRef(null)
   const cbRef = useRef(onFinal)
   cbRef.current = onFinal
+  const chunkRef = useRef(onChunk)
+  chunkRef.current = onChunk
 
   useEffect(() => () => recRef.current?.abort(), [])
 
@@ -26,14 +30,17 @@ export function useDictation(onFinal) {
     const rec = new Recognition()
     rec.lang = 'en-US'
     rec.interimResults = true
-    rec.continuous = false
+    rec.continuous = continuous
     rec.maxAlternatives = 1
     let finalText = ''
     rec.onresult = (e) => {
       let live = ''
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i]
-        if (r.isFinal) finalText += r[0].transcript
+        if (r.isFinal) {
+          finalText += ' ' + r[0].transcript
+          chunkRef.current?.(r[0].transcript)
+        }
         else live += r[0].transcript
       }
       setInterim(live)
