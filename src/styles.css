@@ -300,3 +300,7 @@ mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; 
 /* Customer service history: the machine worked on leads each line. */
 .hist-machine { font-weight: 600; color: var(--ink); }
 .hist-work { color: var(--ink-2); margin-top: 2px; }
+
+/* Machine search */
+.picker-item .pi-serial { font-weight: 500; color: var(--ink-2); }
+.field-hint { font-size: 12px; font-weight: 500; color: var(--brand); text-transform: none; letter-spacing: 0; }

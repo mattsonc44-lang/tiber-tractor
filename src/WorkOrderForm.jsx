@@ -5,8 +5,9 @@ import * as store from './store.js'
 import { useDictation, speechSupported } from './speech.js'
 import { parsePartSpeech, splitSpokenParts } from './partParser.js'
 import { startWork, addWork, endWork } from './workDictation.js'
-import { money, num, todayISO, customerLabel } from './util.js'
+import { money, num, todayISO, customerLabel, fmtDate } from './util.js'
 import CustomerPicker from './CustomerPicker.jsx'
+import MachinePicker from './MachinePicker.jsx'
 import CustomerModal from './CustomerModal.jsx'
 import MicButton from './MicButton.jsx'
 import PrintSheet from './PrintSheet.jsx'
@@ -123,6 +124,22 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
     setWo((w) => ({ ...w, customer_id: null, customer_name: '', address: '', phone: '' }))
   }
   const fillMachine = (m) => setWo((w) => ({ ...w, ...Object.fromEntries(MACHINE_FIELDS.map((k) => [k, m[k] || ''])) }))
+
+  // Picked from the machine search: fill in the machine (and the customer,
+  // if none was chosen yet), then go to hours/mileage, the one thing that
+  // changes between visits.
+  const hoursRef = useRef(null)
+  const [lastHours, setLastHours] = useState(null) // { hours, date } from the machine's last visit
+  const pickMachine = (m) => {
+    fillMachine(m)
+    if (!wo.customer_id && m.customer_id) {
+      const c = store.customer(m.customer_id)
+      if (c) pickCustomer(c)
+    }
+    setWo((w) => ({ ...w, hours_or_mileage: '' }))
+    setLastHours(m.last_hours ? { hours: m.last_hours, date: m.last_date } : null)
+    setTimeout(() => { hoursRef.current?.focus(); hoursRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, 50)
+  }
 
   // ── Parts ───────────────────────────────────────────────
   const setPart = (k, field) => (e) =>
@@ -381,12 +398,13 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
           <section className="card">
             <div className="card-head"><h2 className="card-title">Machine</h2></div>
             <div className="card-pad stack" style={{ gap: 12 }}>
+              <MachinePicker customerId={wo.customer_id} excludeId={wo.id} onPick={pickMachine} />
               {machines.length > 0 && (
                 <div>
                   <div className="small muted" style={{ marginBottom: 6 }}>This customer's machines — tap to fill in:</div>
                   <div className="chips">
                     {machines.map((m, i) => (
-                      <button key={i} type="button" className="chip" onClick={() => fillMachine(m)}>
+                      <button key={i} type="button" className="chip" onClick={() => pickMachine({ ...m, last_hours: m.hours_or_mileage, last_date: m.received_date })}>
                         {[m.year, m.make, m.model].filter(Boolean).join(' ') || m.type_of_machine}
                         {m.serial_no ? ` · SN ${m.serial_no}` : ''}
                       </button>
@@ -399,7 +417,9 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
                   <input className="input" value={wo.type_of_machine} onChange={set('type_of_machine')} placeholder="Tractor, combine, swather…" />
                 </label>
                 <label className="field">Hours or mileage
-                  <input className="input" value={wo.hours_or_mileage} onChange={set('hours_or_mileage')} inputMode="decimal" />
+                  <input ref={hoursRef} className="input" value={wo.hours_or_mileage} onChange={set('hours_or_mileage')} inputMode="decimal"
+                    placeholder={lastHours ? `Last: ${lastHours.hours}` : ''} />
+                  {lastHours && <span className="field-hint">Last visit: {lastHours.hours}{lastHours.date ? ` on ${fmtDate(lastHours.date)}` : ''}</span>}
                 </label>
                 <label className="field">Received
                   <input className="input" type="date" value={wo.received_date || ''} onChange={set('received_date')} />
