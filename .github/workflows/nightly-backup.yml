@@ -1,0 +1,27 @@
+name: Nightly backup to Google Drive
+
+on:
+  schedule:
+    # 09:17 UTC = 2:17 AM Montana time in winter, 3:17 AM in summer (cron runs on UTC).
+    - cron: '17 9 * * *'
+  workflow_dispatch: {}   # "Run workflow" button on the Actions tab, to run one now
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Back up work orders, customers and price book
+        env:
+          SUPABASE_URL: https://pbfkuhkmpoboipbzgvbw.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
+          DRIVE_FOLDER_NAME: Tiber Tractor
+        run: node scripts/nightly-backup.mjs

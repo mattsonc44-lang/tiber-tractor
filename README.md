@@ -73,6 +73,38 @@ time that browser opens the app. Where the database already has a change for
 the same part, the database's copy is kept. The old address
 `/tiber-pricebook.html` now opens the app's Price Book tab.
 
+## Nightly backup (Google Drive)
+
+Every night at about 2 AM Montana time, a GitHub Actions job
+(`.github/workflows/nightly-backup.yml`) copies everything out of Supabase into
+Google Drive, in the folder **Tiber Tractor**, one dated folder per night:
+
+- `tiber-backup-full.json`: everything, for restoring
+- `work_orders.csv`, `customers.csv`, `price_book.csv`: open in Excel
+
+It keeps every night for 30 days, then one folder per month (the 1st). Reading
+the database every night also keeps the free Supabase project from pausing.
+
+**One-time setup:** in GitHub, go to the tiber-tractor repo → Settings → Secrets
+and variables → Actions → New repository secret, and add:
+
+| Secret | Where it comes from |
+|---|---|
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API Keys → the **secret** key (keep it private; it can read and change everything) |
+| `GOOGLE_CLIENT_ID` | the same value as the Agri Logix backup's secret |
+| `GOOGLE_CLIENT_SECRET` | the same value as the Agri Logix backup's secret |
+| `GOOGLE_REFRESH_TOKEN` | the same value as the Agri Logix backup's secret |
+| `DRIVE_FOLDER_ID` | optional: the ID of an existing Drive folder to use. Leave it out and the job finds or makes **Tiber Tractor** at the top of My Drive. |
+
+Then open the **Actions** tab → **Nightly backup to Google Drive** → **Run
+workflow** to run one right away and check the folder appears. GitHub emails you
+if a nightly run fails. The usual cause is an expired Google login (the log
+says `invalid_grant`): make a new refresh token and update the secret.
+
+**Restoring:** download `tiber-backup-full.json` from the night you want, then
+run `scripts/restore-backup.mjs` (instructions at the top of that file). It
+shows what it would restore and writes nothing until you add `--yes`.
+
 ## About voice entry
 
 - The **Speak parts** and **Dictate** buttons work in **Chrome, Edge and Safari**. On iPhone they only work in **Safari**: Chrome on iPhone, links opened inside other apps (Messages, Gmail, Facebook) and often the home-screen app are refused by the iPhone. The app says which case it is.
