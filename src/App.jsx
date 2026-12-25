@@ -5,6 +5,7 @@ import { initPriceBook, pendingCount as priceBookPending } from './pricebook.js'
 import WorkOrderForm from './WorkOrderForm.jsx'
 import SearchView from './SearchView.jsx'
 import JobsView from './JobsView.jsx'
+import JobsSidebar from './JobsSidebar.jsx'
 import CustomersView from './CustomersView.jsx'
 
 function Login() {
@@ -106,6 +107,7 @@ export default function App() {
     headerObs.current.observe(el)
   }, [])
   // Which work order is open in the editor (null = new) and a key to reset it.
+  const editorDirty = useRef(false)
   const [editing, setEditing] = useState({ id: null, key: 0 })
 
   // With no internet the sign-in can't be checked, so the last person who
@@ -146,7 +148,15 @@ export default function App() {
     supabase.auth.signOut()
   }
 
-  const openWorkOrder = (id) => { setEditing({ id, key: Date.now() }); setTab('new') }
+  // Unsaved typing in the editor is never thrown away without asking.
+  const leaveEditor = () => !editorDirty.current ||
+    confirm('The work order you are editing has unsaved changes. Discard them?')
+  const openWorkOrder = (id) => {
+    if (id === editing.id) { setTab('new'); return }
+    if (!leaveEditor()) return
+    editorDirty.current = false
+    setEditing({ id, key: Date.now() }); setTab('new')
+  }
   const newWorkOrder = () => { setEditing({ id: null, key: Date.now() }); setTab('new') }
 
   return (
@@ -186,6 +196,15 @@ export default function App() {
           style={{ display: tab === 'prices' ? 'block' : 'none', height: `calc(100dvh - ${headerH}px)` }}
         />
       )}
+      <div className={`app-body ${tab !== 'prices' ? 'with-side' : ''}`} style={{ '--header-h': headerH + 'px' }}>
+      {tab !== 'prices' && (
+        <JobsSidebar
+          activeId={tab === 'new' ? editing.id : null}
+          onOpen={openWorkOrder}
+          onNew={() => { if (!editing.id && tab === 'new') return; if (leaveEditor()) { editorDirty.current = false; newWorkOrder() } }}
+          onBoard={() => setTab('jobs')}
+        />
+      )}
       <main style={{ display: tab === 'prices' ? 'none' : undefined }}>
         <Notices />
         {/* The editor stays mounted while other tabs are open, so switching
@@ -199,12 +218,14 @@ export default function App() {
             onNew={newWorkOrder}
             onOpen={openWorkOrder}
             onSaved={(saved) => { setEditing({ id: null, key: Date.now(), notice: saved }); window.scrollTo(0, 0) }}
+            onDirty={(d) => { editorDirty.current = d }}
           />
         </div>
         {tab === 'jobs' && <JobsView onOpen={openWorkOrder} />}
         {tab === 'search' && <SearchView onOpen={openWorkOrder} />}
         {tab === 'customers' && <CustomersView onOpen={openWorkOrder} />}
       </main>
+      </div>
     </>
   )
 }

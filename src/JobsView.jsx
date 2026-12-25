@@ -3,26 +3,23 @@ import * as store from './store.js'
 import { money, fmtDate, woTotals, todayISO } from './util.js'
 import { machineName } from './MachinePicker.jsx'
 
-const daysSince = (iso) => {
+export const daysSince = (iso) => {
   if (!iso) return null
   const d = Math.round((Date.parse(todayISO()) - Date.parse(String(iso).slice(0, 10))) / 86400000)
   return d < 0 ? 0 : d
 }
-const ageText = (d) => (d == null ? '' : d === 0 ? 'today' : d === 1 ? '1 day' : `${d} days`)
+export const ageText = (d) => (d == null ? '' : d === 0 ? 'today' : d === 1 ? '1 day' : `${d} days`)
 
-const COLUMNS = [
+export const COLUMNS = [
   { status: 'open', title: 'Open', sub: 'In the shop or being worked on', next: 'completed', action: 'Mark completed' },
   { status: 'completed', title: 'Completed, not paid', sub: 'Done and waiting on payment', next: 'paid', action: 'Mark paid' },
 ]
 
-// Every open job and every finished job still waiting on payment, oldest
-// first, with what's owed. Works from the copy on this device, so offline too.
-export default function JobsView({ onOpen }) {
+// Open jobs and finished jobs still waiting on payment, oldest first, with
+// totals. Works from the copy on this device, so offline too.
+export function useJobs() {
   const ver = store.useStore()
-  const [phoneCol, setPhoneCol] = useState('open')
-  const [busy, setBusy] = useState(null)
-
-  const cols = useMemo(() => {
+  return useMemo(() => {
     const all = store.workOrders()
     return Object.fromEntries(COLUMNS.map((c) => {
       const list = all.filter((w) => (w.status || 'open') === c.status)
@@ -31,6 +28,12 @@ export default function JobsView({ onOpen }) {
       return [c.status, { list, sum: list.reduce((s, x) => s + x.total, 0) }]
     }))
   }, [ver])
+}
+
+export default function JobsView({ onOpen }) {
+  const [phoneCol, setPhoneCol] = useState('open')
+  const [busy, setBusy] = useState(null)
+  const cols = useJobs()
 
   const move = async (w, next) => {
     if (next === 'paid' && !confirm(`Mark work order ${w.wo_number ? '#' + w.wo_number : ''} (${money(woTotals(w).due)}) as paid?`)) return

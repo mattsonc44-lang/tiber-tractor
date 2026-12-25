@@ -56,7 +56,7 @@ const snapshot = (w) => JSON.stringify({
   labor: w.labor.filter((o) => o.description.trim() || String(o.amount).trim()).map(({ _k, ...o }) => o),
 })
 
-export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOpen }) {
+export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOpen, onDirty }) {
   // Opened from the copy on this device, so it works offline.
   const [opened] = useState(() => (id ? store.workOrder(id) : null))
   const [wo, setWo] = useState(() => (opened ? fromRecord(opened) : blank()))
@@ -105,6 +105,8 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
   }, [syncedNumber])
 
   const dirty = snapshot(wo) !== savedSnap.current
+  // Lets the app ask before another work order replaces unsaved typing.
+  useEffect(() => { onDirty?.(dirty) }, [dirty]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Warn before closing the tab with unsaved work.
   useEffect(() => {
