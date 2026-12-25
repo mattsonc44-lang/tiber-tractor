@@ -4,6 +4,7 @@ import * as store from './store.js'
 import { initPriceBook, pendingCount as priceBookPending } from './pricebook.js'
 import WorkOrderForm from './WorkOrderForm.jsx'
 import SearchView from './SearchView.jsx'
+import JobsView from './JobsView.jsx'
 import CustomersView from './CustomersView.jsx'
 
 function Login() {
@@ -170,6 +171,7 @@ export default function App() {
             <button className={`tab ${tab === 'new' ? 'active' : ''}`} onClick={() => (tab === 'new' ? null : setTab('new'))}>
               {editing.id ? 'Work Order' : 'New Work Order'}
             </button>
+            <button className={`tab ${tab === 'jobs' ? 'active' : ''}`} onClick={() => setTab('jobs')}>Open Jobs</button>
             <button className={`tab ${tab === 'search' ? 'active' : ''}`} onClick={() => setTab('search')}>Search Records</button>
             <button className={`tab ${tab === 'customers' ? 'active' : ''}`} onClick={() => setTab('customers')}>Customers</button>
             <button className={`tab ${tab === 'prices' ? 'active' : ''}`} onClick={() => { setPriceBookOpened(true); setTab('prices') }}>Price Book</button>
@@ -199,6 +201,7 @@ export default function App() {
             onSaved={(saved) => { setEditing({ id: null, key: Date.now(), notice: saved }); window.scrollTo(0, 0) }}
           />
         </div>
+        {tab === 'jobs' && <JobsView onOpen={openWorkOrder} />}
         {tab === 'search' && <SearchView onOpen={openWorkOrder} />}
         {tab === 'customers' && <CustomersView onOpen={openWorkOrder} />}
       </main>

@@ -304,3 +304,33 @@ mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; 
 /* Machine search */
 .picker-item .pi-serial { font-weight: 500; color: var(--ink-2); }
 .field-hint { font-size: 12px; font-weight: 500; color: var(--brand); text-transform: none; letter-spacing: 0; }
+
+/* ── Open jobs board ─────────────────────────────── */
+.jobs-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.js-tile { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.js-tile.owed { border-color: var(--brand-2); background: var(--brand-tint); }
+.js-num { font-size: 26px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); }
+.js-tile.owed .js-num { color: var(--brand); }
+.js-label { font-weight: 600; color: var(--ink-2); }
+.js-sub { font-size: 13px; color: var(--ink-3); margin-top: 2px; }
+.jobs-board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.jobs-col-total { font-weight: 700; font-size: 16px; color: var(--ink); }
+.jobs-switch { display: none; }
+.job-card { border: 1px solid var(--line); border-left: 4px solid var(--brand-2); border-radius: 10px; background: #fff; overflow: hidden; }
+.job-card.aging { border-left-color: #d9a400; }
+.job-card.old { border-left-color: #c2410c; }
+.job-main { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 10px 12px 6px; cursor: pointer; font: inherit; color: inherit; }
+.job-main:hover { background: var(--brand-tint); }
+.job-top { display: flex; align-items: baseline; gap: 8px; }
+.job-wo { font-weight: 700; color: var(--brand); flex: none; }
+.job-name { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job-total { font-weight: 700; flex: none; }
+.job-machine { color: var(--ink-2); margin: 2px 0; }
+.job-actions { display: flex; justify-content: flex-end; padding: 0 10px 10px; }
+@media (max-width: 760px) {
+  .jobs-board { grid-template-columns: 1fr; }
+  .jobs-switch { display: inline-flex; }
+  .jobs-col { display: none; }
+  .jobs-col.show { display: block; }
+}
+@media (max-width: 480px) { .jobs-summary { grid-template-columns: 1fr; } }
