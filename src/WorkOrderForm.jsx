@@ -16,6 +16,7 @@ import { PlusIcon, PrintIcon, TrashIcon, XIcon } from './icons.jsx'
 let keySeq = 0
 const newPart = (p = {}) => ({ _k: ++keySeq, qty: '', part_no: '', description: '', price: '', ...p })
 const newOutside = (o = {}) => ({ _k: ++keySeq, description: '', amount: '', ...o })
+const newLabor = (o = {}) => ({ _k: ++keySeq, description: '', amount: '', ...o })
 const partIsEmpty = (p) => !String(p.qty).trim() && !p.part_no.trim() && !p.description.trim() && !String(p.price).trim()
 
 const blank = () => ({
@@ -26,6 +27,7 @@ const blank = () => ({
   work_done: '',
   parts: [newPart(), newPart(), newPart()],
   outside_work: [newOutside()],
+  labor: [newLabor()],
   diagnostic_tool_fee: '', total_service: '',
   status: 'open',
 })
@@ -39,6 +41,7 @@ const fromRecord = (row) => ({
   id: row.id, customer_id: row.customer_id, wo_number: row.wo_number || null,
   parts: [...(row.parts || []).map((p) => newPart({ ...p, qty: String(p.qty ?? ''), price: String(p.price ?? '') })), newPart()],
   outside_work: (row.outside_work || []).length ? row.outside_work.map((o) => newOutside({ ...o, amount: String(o.amount ?? '') })) : [newOutside()],
+  labor: (row.labor || []).length ? row.labor.map((o) => newLabor({ ...o, amount: String(o.amount ?? '') })) : [newLabor()],
   diagnostic_tool_fee: row.diagnostic_tool_fee ? String(row.diagnostic_tool_fee) : '',
   total_service: row.total_service ? String(row.total_service) : '',
 })
@@ -50,6 +53,7 @@ const snapshot = (w) => JSON.stringify({
   ...w,
   parts: w.parts.filter((p) => !partIsEmpty(p)).map(({ _k, ...p }) => p),
   outside_work: w.outside_work.filter((o) => o.description.trim() || String(o.amount).trim()).map(({ _k, ...o }) => o),
+  labor: w.labor.filter((o) => o.description.trim() || String(o.amount).trim()).map(({ _k, ...o }) => o),
 })
 
 export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOpen }) {
@@ -247,6 +251,16 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
     workDict.start()
   }
 
+  // ── Labor (same as outside work: a description and an amount per line) ──
+  const setLabor = (k, field) => (e) =>
+    setWo((w) => ({ ...w, labor: w.labor.map((o) => (o._k === k ? { ...o, [field]: e.target.value } : o)) }))
+  const addLabor = () => setWo((w) => ({ ...w, labor: [...w.labor, newLabor()] }))
+  const removeLabor = (k) =>
+    setWo((w) => {
+      const list = w.labor.filter((o) => o._k !== k)
+      return { ...w, labor: list.length ? list : [newLabor()] }
+    })
+
   // ── Outside work ────────────────────────────────────────
   const setOutside = (k, field) => (e) =>
     setWo((w) => ({ ...w, outside_work: w.outside_work.map((o) => (o._k === k ? { ...o, [field]: e.target.value } : o)) }))
@@ -261,9 +275,10 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
   const totals = useMemo(() => {
     const parts = wo.parts.reduce((s, p) => s + num(p.qty) * num(p.price), 0)
     const outside = wo.outside_work.reduce((s, o) => s + num(o.amount), 0)
+    const labor = wo.labor.reduce((s, o) => s + num(o.amount), 0)
     const diag = num(wo.diagnostic_tool_fee)
     const service = num(wo.total_service)
-    return { parts, outside, diag, service, due: parts + outside + diag + service }
+    return { parts, outside, labor, diag, service, due: parts + outside + labor + diag + service }
   }, [wo])
 
   // ── Save / delete / new ─────────────────────────────────
@@ -291,6 +306,9 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
         price: num(p.price),
       })),
       outside_work: wo.outside_work
+        .filter((o) => o.description.trim() || String(o.amount).trim())
+        .map((o) => ({ description: o.description.trim(), amount: num(o.amount) })),
+      labor: wo.labor
         .filter((o) => o.description.trim() || String(o.amount).trim())
         .map((o) => ({ description: o.description.trim(), amount: num(o.amount) })),
       diagnostic_tool_fee: num(wo.diagnostic_tool_fee),
@@ -538,6 +556,7 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
           </div>
 
           <div className="wo-layout">
+            <div className="stack" style={{ gap: 16 }}>
             {/* ── Outside work ───────────────────────── */}
             <section className="card">
               <div className="card-head">
@@ -555,6 +574,24 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
               </div>
             </section>
 
+            {/* ── Labor ──────────────────────────────── */}
+            <section className="card">
+              <div className="card-head">
+                <h2 className="card-title">Labor</h2>
+                <button className="btn sm" onClick={addLabor}><PlusIcon /> Line</button>
+              </div>
+              <div className="card-pad stack" style={{ gap: 8 }}>
+                {wo.labor.map((o) => (
+                  <div key={o._k} className="row" style={{ flexWrap: 'nowrap', gap: 6 }}>
+                    <input className="input" value={o.description} onChange={setLabor(o._k, 'description')} placeholder="Description (e.g. replace hydraulic pump, 4 hrs)" aria-label="Labor description" />
+                    <input className="input num" style={{ width: 110, flex: 'none' }} value={o.amount} onChange={setLabor(o._k, 'amount')} inputMode="decimal" placeholder="0.00" aria-label="Labor amount" />
+                    <button className="btn ghost icon" onClick={() => removeLabor(o._k)} aria-label="Remove line"><XIcon /></button>
+                  </div>
+                ))}
+              </div>
+            </section>
+            </div>
+
             {/* ── Totals ─────────────────────────────── */}
             <section className="card">
               <div className="card-head"><h2 className="card-title">Totals</h2></div>
@@ -569,6 +606,7 @@ export default function WorkOrderForm({ id, active, onNew, onSaved, notice, onOp
                 </div>
                 <div className="t-row"><span className="t-label">Total parts</span><span className="t-val">{money(totals.parts)}</span></div>
                 <div className="t-row"><span className="t-label">Outside work</span><span className="t-val">{money(totals.outside)}</span></div>
+                <div className="t-row"><span className="t-label">Labor</span><span className="t-val">{money(totals.labor)}</span></div>
                 <div className="total-due"><span className="t-label">Total due</span><span className="t-val">{money(totals.due)}</span></div>
               </div>
             </section>

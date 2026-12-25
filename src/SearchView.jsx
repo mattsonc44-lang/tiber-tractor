@@ -27,7 +27,7 @@ function haystack(w, field) {
   else if (field === 'work') t = w.work_done || ''
   else if (field === 'machine') t = machine
   else t = [w.wo_number, names, w.address, w.phone, machine, w.work_done, parts,
-    (w.outside_work || []).map((o) => o.description).join(' ')].join(' ')
+    (w.outside_work || []).map((o) => o.description).join(' '), (w.labor || []).map((o) => o.description).join(' ')].join(' ')
   return t.toLowerCase()
 }
 

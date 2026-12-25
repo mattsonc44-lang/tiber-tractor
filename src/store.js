@@ -19,7 +19,7 @@ const STORES = ['customers', 'work_orders', 'outbox', 'meta']
 const CUSTOMER_COLS = ['id', 'company_name', 'contact_name', 'phone', 'email', 'address', 'notes']
 const WO_COLS = ['id', 'customer_id', 'customer_name', 'address', 'phone', 'type_of_machine',
   'hours_or_mileage', 'received_date', 'make', 'model', 'year', 'serial_no', 'motor_no',
-  'work_done', 'parts', 'outside_work', 'diagnostic_tool_fee', 'total_service', 'status']
+  'work_done', 'parts', 'outside_work', 'labor', 'diagnostic_tool_fee', 'total_service', 'status']
 
 // ── IndexedDB helpers ──────────────────────────────────────
 let dbp = null

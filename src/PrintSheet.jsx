@@ -4,6 +4,7 @@ import { money, num, fmtDate } from './util.js'
 export default function PrintSheet({ wo, totals, nextNumber }) {
   const parts = wo.parts.filter((p) => p.part_no || p.description || num(p.price))
   const outside = wo.outside_work.filter((o) => o.description || num(o.amount))
+  const labor = (wo.labor || []).filter((o) => o.description || num(o.amount))
   const rows = Math.max(parts.length, 22)
   const cell = (k, v) => (<div className="ps-cell"><span className="k">{k}</span>{v || '\u00a0'}</div>)
 
@@ -60,6 +61,7 @@ export default function PrintSheet({ wo, totals, nextNumber }) {
             <div><span>TOTAL SERVICE</span><span>{money(totals.service)}</span></div>
             <div><span>TOTAL PARTS</span><span>{money(totals.parts)}</span></div>
             <div><span>OUTSIDE WORK</span><span>{money(totals.outside)}</span></div>
+            <div><span>LABOR</span><span>{money(totals.labor)}</span></div>
             <div className="due"><span>TOTAL DUE</span><span>{money(totals.due)}</span></div>
           </div>
         </div>
@@ -72,6 +74,16 @@ export default function PrintSheet({ wo, totals, nextNumber }) {
           </div>
         ))}
       </div>
+      {labor.length > 0 && (
+        <div className="ps-outside">
+          <div className="ps-band">LABOR</div>
+          {labor.map((o, i) => (
+            <div key={i} className="ps-cell" style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span>{o.description || '\u00a0'}</span><span>{num(o.amount) ? money(num(o.amount)) : ''}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

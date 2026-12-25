@@ -22,7 +22,7 @@ if (backup.app !== 'tiber-tractor' || !backup.tables) throw new Error('This is n
 
 // Columns the database works out itself are left out.
 const COMPUTED = {
-  work_orders: ['total_parts', 'total_outside_work', 'total_due', 'name_text', 'parts_text', 'search_text'],
+  work_orders: ['total_parts', 'total_outside_work', 'total_labor', 'total_due', 'name_text', 'parts_text', 'search_text'],
 }
 const KEYS = { customers: 'id', work_orders: 'id', pricebook_docs: 'collection,id' }
 const ORDER = ['customers', 'work_orders', 'pricebook_docs'] // customers first: work orders point at them

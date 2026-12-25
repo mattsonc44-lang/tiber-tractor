@@ -272,3 +272,56 @@ alter table public.pricebook_docs enable row level security;
 drop policy if exists "staff full access" on public.pricebook_docs;
 create policy "staff full access" on public.pricebook_docs
   for all to authenticated using (true) with check (true);
+
+-- ── Labor lines ─────────────────────────────────────────────
+-- Labor is a list like outside_work: [{ "description": "Replace pump, 4 hrs", "amount": 380 }]
+-- It counts toward total_due. This replaces the work_orders_before_save
+-- function defined above.
+alter table public.work_orders add column if not exists labor jsonb not null default '[]'::jsonb;
+alter table public.work_orders add column if not exists total_labor numeric(12,2) not null default 0;
+
+create or replace function public.work_orders_before_save()
+returns trigger language plpgsql set search_path = public as $$
+declare
+  p_text text; p_total numeric;
+  o_text text; o_total numeric;
+  l_text text; l_total numeric;
+  c_names text;
+begin
+  select concat_ws(' ', company_name, contact_name) into c_names
+  from public.customers where id = new.customer_id;
+
+  select
+    coalesce(string_agg(concat_ws(' ', p->>'part_no', p->>'description'), ' | '), ''),
+    coalesce(sum(coalesce(nullif(p->>'qty', '')::numeric, 0) * coalesce(nullif(p->>'price', '')::numeric, 0)), 0)
+  into p_text, p_total
+  from jsonb_array_elements(coalesce(new.parts, '[]'::jsonb)) p;
+
+  select
+    coalesce(string_agg(o->>'description', ' | '), ''),
+    coalesce(sum(coalesce(nullif(o->>'amount', '')::numeric, 0)), 0)
+  into o_text, o_total
+  from jsonb_array_elements(coalesce(new.outside_work, '[]'::jsonb)) o;
+
+  select
+    coalesce(string_agg(l->>'description', ' | '), ''),
+    coalesce(sum(coalesce(nullif(l->>'amount', '')::numeric, 0)), 0)
+  into l_text, l_total
+  from jsonb_array_elements(coalesce(new.labor, '[]'::jsonb)) l;
+
+  new.name_text          := lower(concat_ws(' ', new.customer_name, c_names));
+  new.parts_text         := lower(p_text);
+  new.total_parts        := round(p_total, 2);
+  new.total_outside_work := round(o_total, 2);
+  new.total_labor        := round(l_total, 2);
+  new.total_due          := round(coalesce(new.diagnostic_tool_fee, 0)
+                                + coalesce(new.total_service, 0)
+                                + p_total + o_total + l_total, 2);
+  new.search_text := lower(concat_ws(' ',
+    new.wo_number::text, new.customer_name, c_names, new.address, new.phone,
+    new.type_of_machine, new.make, new.model, new.year,
+    new.serial_no, new.motor_no, new.work_done, p_text, o_text, l_text));
+  new.updated_at := now();
+  return new;
+end;
+$$;

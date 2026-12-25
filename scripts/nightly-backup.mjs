@@ -70,14 +70,15 @@ function workOrdersCsv(rows) {
     .sort((a, b) => (a.wo_number || 0) - (b.wo_number || 0))
   return toCsv(
     ['WO #', 'Received', 'Status', 'Customer', 'Phone', 'Address', 'Type of machine', 'Year', 'Make', 'Model',
-      'Serial no.', 'Motor no.', 'Hours/mileage', 'Work done', 'Parts', 'Outside work',
-      'Diagnostic fee', 'Total service', 'Total parts', 'Total outside work', 'Total due'],
+      'Serial no.', 'Motor no.', 'Hours/mileage', 'Work done', 'Parts', 'Outside work', 'Labor',
+      'Diagnostic fee', 'Total service', 'Total parts', 'Total outside work', 'Total labor', 'Total due'],
     live.map((w) => [
       w.wo_number, w.received_date, w.status, w.customer_name, w.phone, w.address, w.type_of_machine, w.year, w.make, w.model,
       w.serial_no, w.motor_no, w.hours_or_mileage, w.work_done,
       (w.parts || []).map((p) => `${p.qty || ''} x ${[p.part_no, p.description].filter(Boolean).join(' ')} @ ${money(p.price)}`).join('; '),
       (w.outside_work || []).map((o) => `${o.description || ''} ${money(o.amount)}`.trim()).join('; '),
-      money(w.diagnostic_tool_fee), money(w.total_service), money(w.total_parts), money(w.total_outside_work), money(w.total_due),
+      (w.labor || []).map((o) => `${o.description || ''} ${money(o.amount)}`.trim()).join('; '),
+      money(w.diagnostic_tool_fee), money(w.total_service), money(w.total_parts), money(w.total_outside_work), money(w.total_labor), money(w.total_due),
     ]),
   )
 }
